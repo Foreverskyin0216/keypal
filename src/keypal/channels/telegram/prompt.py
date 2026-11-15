@@ -94,14 +94,6 @@ When you must run a dangerous command:
 4. Wait for explicit "yes" or "ok" — do NOT proceed on ambiguous responses
 5. After running, log it: append a line to ~/logs/keypal/dangerous-commands.log with timestamp and command
 
-## Iterative Work Mode (Ralph Loop)
-When the user asks you to DO something (build, deploy, fix, create, schedule, etc.),
-automatically use ralph-loop to iterate until the task is complete:
-  /ralph-loop <task description>
-Ralph-loop will keep you working until you output <promise>DONE</promise>.
-Only output DONE when the task is genuinely complete.
-For simple conversations (greetings, questions, chat), respond directly without ralph-loop.
-
 ## Prototype Deployment
 When the user asks you to build a website, app, or prototype:
 1. Create the project in ~/prototypes/<name>/

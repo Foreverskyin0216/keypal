@@ -31,7 +31,6 @@ logger = logging.getLogger(__name__)
 CLAUDE_DIR = Path.home() / ".claude"
 KEYPAL_DIR = Path.home() / ".keypal"
 PROJECT_DIR = Path(__file__).resolve().parents[2]  # src/keypal/services/chat.py → project root
-RALPH_LOOP_PLUGIN = CLAUDE_DIR / "plugins" / "marketplaces" / "claude-plugins-official" / "plugins" / "ralph-loop"
 LOCAL_PLUGIN = CLAUDE_DIR / "plugins" / "local" / "plugin-manager"
 NATIVE_MCP = PROJECT_DIR / ".mcp.json"  # Claude Code native (.mcp.json in project root)
 LEGACY_MCP = KEYPAL_DIR / "mcp.json"  # Legacy custom registry
@@ -122,9 +121,8 @@ class ChatService:
     @staticmethod
     def _discover_plugins() -> list[dict[str, str]]:
         plugins: list[dict[str, str]] = []
-        for path in (RALPH_LOOP_PLUGIN, LOCAL_PLUGIN):
-            if path.is_dir():
-                plugins.append({"type": "local", "path": str(path)})
+        if LOCAL_PLUGIN.is_dir():
+            plugins.append({"type": "local", "path": str(LOCAL_PLUGIN)})
         return plugins
 
     @staticmethod
@@ -385,11 +383,7 @@ class ChatService:
                     self._usage[user_id] = UsageStats()
                 self._usage[user_id].record(cost)
 
-        import re
-
         result = accumulated.strip()
-        # Strip ralph-loop promise tags from output
-        result = re.sub(r"<promise>.*?</promise>", "", result).strip()
         return result or "..."
 
     def get_usage(self, user_id: int) -> UsageStats:

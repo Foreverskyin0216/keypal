@@ -42,7 +42,7 @@ Service Layer (platform-agnostic)
 - **Multi-channel architecture**: Each messaging platform lives under `channels/<platform>/` with its own system prompt, chat service instance, and session prefix. Services are platform-agnostic.
 - **Per-channel system prompts**: Each channel defines its own persona and capabilities in `channels/<platform>/prompt.py`.
 - **Streaming responses**: Claude Agent SDK with `include_partial_messages=True` + Telegram `sendMessageDraft` for real-time text streaming.
-- **Claude Agent SDK for everything**: All messages go through Claude with full Bash/file access. Plugins (ralph-loop, plugin-manager) loaded via SDK.
+- **Claude Agent SDK for everything**: All messages go through Claude with full Bash/file access. Plugins (plugin-manager) loaded via SDK.
 - **Immediate error recovery**: Services use `service-monitor.sh` (crash → Claude Code auto-repair), bot uses `guardian.sh`, scheduled tasks use `watchdog.sh --fix`.
 - **Test before deploy**: System prompt requires testing prototypes and scheduled tasks before deployment.
 
