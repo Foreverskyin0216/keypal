@@ -157,6 +157,48 @@ notes: 今天節奏和平常差不多。
 `[Now: HH:MM]` is appended separately after the stable blocks, so the daily
 rhythm and chat profile can stay cached while the current time changes.
 
+### Emotional state
+
+The bot tracks a bounded emotional state and injects it as a neutral block.
+**How each state is expressed is intentionally not implemented in code**; the
+channel system prompt owns the behavior rules.
+
+| Dimension | Scope | Meaning | Decay |
+|-----------|-------|---------|-------|
+| `valence` | Global | Overall mood (-1..1) | `EMOTION_VALENCE_TAU_HOURS` |
+| `energy` | Global | Energy (0..1) | `EMOTION_ENERGY_TAU_HOURS` |
+| `patience` | Per chat | Tolerance (0..1) | `EMOTION_PATIENCE_TAU_MINUTES` |
+| `warmth` | Per chat | Closeness (0..1) | `EMOTION_WARMTH_TAU_HOURS` |
+
+The daily rhythm supplies the baseline: `energy`, `availability`, and `mood`
+map to the day's starting values. Values decay back toward that baseline.
+
+The main agent can call `update_emotion` with one qualitative event:
+`compliment`, `thanks`, `kindness`, `interesting`, `rudeness`,
+`boundary_push`, or `apology`. The tool applies bounded deltas; the model does
+not choose raw numbers.
+
+| Variable | Default | Notes |
+|----------|---------|-------|
+| `EMOTION_ENABLED` | `true` | Track and inject the state block. |
+| `EMOTION_VALENCE_TAU_HOURS` | `3` | Mood decay time. |
+| `EMOTION_ENERGY_TAU_HOURS` | `6` | Energy decay time. |
+| `EMOTION_PATIENCE_TAU_MINUTES` | `45` | Per-chat patience decay time. |
+| `EMOTION_WARMTH_TAU_HOURS` | `24` | Per-chat warmth decay time. |
+
+Rendered block:
+
+```text
+[Emotional state]
+valence: 0.12
+energy: 0.60
+patience: 0.70
+warmth: 0.50
+```
+
+The block is placed after the profile and recent messages, before
+`[Now: HH:MM]`, so the stable prefix stays cacheable.
+
 ## Commands
 
 | Command | Description |

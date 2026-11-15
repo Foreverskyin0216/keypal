@@ -186,6 +186,11 @@ make lint
 | `RHYTHM_MAX_TOKENS` | No | `800` | Rhythm JSON output cap |
 | `RHYTHM_TEMPERATURE` | No | `0.9` | Rhythm generation temperature |
 | `RHYTHM_DISABLE_THINKING` | No | `true` | Send `thinking: disabled` for DeepSeek |
+| `EMOTION_ENABLED` | No | `true` | Track and inject emotional state |
+| `EMOTION_VALENCE_TAU_HOURS` | No | `3` | Mood decay time toward the daily baseline |
+| `EMOTION_ENERGY_TAU_HOURS` | No | `6` | Energy decay time |
+| `EMOTION_PATIENCE_TAU_MINUTES` | No | `45` | Per-chat patience decay time |
+| `EMOTION_WARMTH_TAU_HOURS` | No | `24` | Per-chat warmth decay time |
 | `LINE_ENABLE_BASHKIT` | No | `false` | Enable the sandboxed bashkit tool for LINE |
 | `LINE_BASHKIT_DMS_ONLY` | No | `true` | Refuse bashkit in groups/rooms/Squares |
 | `LINE_BASHKIT_RATE_LIMIT` | No | `10` | Max bashkit calls per user per minute |

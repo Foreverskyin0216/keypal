@@ -63,6 +63,13 @@ class Settings(BaseSettings):
     rhythm_max_tokens: int = 800
     rhythm_temperature: float = 0.9
     rhythm_disable_thinking: bool = True
+    # Emotional state. This only tracks values and decay; how each state is
+    # expressed is intentionally left to the channel system prompt.
+    emotion_enabled: bool = True
+    emotion_valence_tau_hours: float = 3.0
+    emotion_energy_tau_hours: float = 6.0
+    emotion_patience_tau_minutes: float = 45.0
+    emotion_warmth_tau_hours: float = 24.0
     line_enable_bashkit: bool = False  # Opt-in sandboxed bashkit tool for LINE
     line_bashkit_dms_only: bool = True  # Refuse bashkit in groups/rooms/Squares
     line_bashkit_rate_limit: int = 10  # Max bashkit calls per user per minute
@@ -77,6 +84,7 @@ class Settings(BaseSettings):
         "mcp__keypal_line__send_image_url,"
         "mcp__keypal_line__list_chat_members,"
         "mcp__keypal_line__update_chat_profile,"
+        "mcp__keypal_line__update_emotion,"
         "mcp__keypal_line__open_thread_on_message"
     )
 

@@ -19,7 +19,7 @@ from keypal.channels.line.profile import get_or_create_talk_profile, profile_pre
 from keypal.channels.line.reply_gate import should_reply
 from keypal.channels.line.trigger import record_bot_message
 from keypal.config import settings
-from keypal.services import chat_profile
+from keypal.services import chat_profile, emotion
 from keypal.services.daily_rhythm import ensure_today_rhythm, render_now, render_rhythm
 from keypal.services.outbox import ScheduledItem
 from keypal.services.queue import MessageQueue
@@ -289,13 +289,20 @@ async def handle_talk_message(event: TalkMessage) -> None:
 
     rhythm = await ensure_today_rhythm()
     rhythm_text = render_rhythm(rhythm) if rhythm is not None else ""
+    emotion_text = (
+        emotion.render_emotion(emotion.get_state(profile.facts.chat_id, rhythm=rhythm))
+        if settings.emotion_enabled
+        else ""
+    )
 
     quote_prefix, attachments = await _resolve_quote(related, event.to_mid)
     # Inject recent untriggered messages so Claude has context on what was
     # said before this @-mention, and so it can react to specific messages
     # by id. Skipped for DMs (every message already triggers, no gap).
     recent_prefix = "" if event.to_type == 0 else format_recent_prefix(event.to_mid, exclude_message_id=event.id)
-    full_text = rhythm_text + profile_prefix(profile) + recent_prefix + quote_prefix + render_now() + text
+    full_text = (
+        rhythm_text + profile_prefix(profile) + recent_prefix + quote_prefix + emotion_text + render_now() + text
+    )
 
     channel_ctx = ChannelContext(
         channel="line",

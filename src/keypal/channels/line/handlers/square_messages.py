@@ -38,7 +38,7 @@ from keypal.channels.line.profile import get_or_create_square_profile, profile_p
 from keypal.channels.line.reply_gate import should_reply
 from keypal.channels.line.trigger import record_bot_message
 from keypal.config import settings
-from keypal.services import chat_profile
+from keypal.services import chat_profile, emotion
 from keypal.services.daily_rhythm import ensure_today_rhythm, render_now, render_rhythm
 from keypal.services.queue import MessageQueue
 from keypal.tools.context import ChannelContext, bind
@@ -317,6 +317,11 @@ async def handle_square_message(event: SquareMessage) -> None:
 
     rhythm = await ensure_today_rhythm()
     rhythm_text = render_rhythm(rhythm) if rhythm is not None else ""
+    emotion_text = (
+        emotion.render_emotion(emotion.get_state(profile.facts.chat_id, rhythm=rhythm))
+        if settings.emotion_enabled
+        else ""
+    )
 
     quote_prefix, attachments = await _resolve_quote(related, square_chat_mid)
     # Inject recent untriggered messages so Claude can see what was said in
@@ -325,7 +330,13 @@ async def handle_square_message(event: SquareMessage) -> None:
     # Prepend the sender's display name so Claude knows who's talking — MID
     # alone is opaque. Falls back to mid if no display name is available.
     full_text = (
-        rhythm_text + profile_prefix(profile) + recent_prefix + quote_prefix + render_now() + f"[{sender_name}]: {text}"
+        rhythm_text
+        + profile_prefix(profile)
+        + recent_prefix
+        + quote_prefix
+        + emotion_text
+        + render_now()
+        + f"[{sender_name}]: {text}"
     )
 
     channel_ctx = ChannelContext(

@@ -457,6 +457,35 @@ async def _update_chat_profile(args: dict) -> dict:
     return _ok(message)
 
 
+# --- Emotion ---------------------------------------------------------------
+
+
+async def _update_emotion(args: dict) -> dict:
+    """Apply a qualitative emotional event to the current chat's state."""
+    ctx = _line_ctx()
+    if isinstance(ctx, dict):
+        return ctx
+
+    event = str(args.get("event", "")).strip()
+    from keypal.channels.line.profile import profile_id_from_ctx
+    from keypal.services import emotion
+    from keypal.services.daily_rhythm import ensure_today_rhythm
+
+    if event not in emotion.EMOTION_EVENTS:
+        return _error(f"event must be one of: {', '.join(emotion.EMOTION_EVENTS)}")
+
+    rhythm = await ensure_today_rhythm()
+    try:
+        state = emotion.update_state(profile_id_from_ctx(ctx), event, rhythm=rhythm)
+    except ValueError as e:
+        return _error(str(e))
+    return _ok(
+        "Emotional state updated: "
+        f"valence={state.valence:.2f}, energy={state.energy:.2f}, "
+        f"patience={state.patience:.2f}, warmth={state.warmth:.2f}"
+    )
+
+
 # --- Open thread on a message ---------------------------------------------
 
 
@@ -624,6 +653,18 @@ KEYPAL_LINE_TOOL_SPECS: tuple[LineToolSpec, ...] = (
         required=("summary",),
     ),
     LineToolSpec(
+        name="update_emotion",
+        description=(
+            "Update the bot's current emotional state after a message that clearly "
+            "affects it. This only changes state; how each state is expressed is "
+            "defined by the system prompt. event must be one of: compliment, thanks, "
+            "kindness, interesting, rudeness, boundary_push, apology. Use sparingly."
+        ),
+        parameters={"event": str},
+        handler=_update_emotion,
+        required=("event",),
+    ),
+    LineToolSpec(
         name="open_thread_on_message",
         description=(
             "Open (or get) a Square thread anchored to a message and post the "
@@ -660,4 +701,5 @@ SEND_STICKER_TOOL_NAME = "mcp__keypal_line__send_sticker"
 SEND_IMAGE_URL_TOOL_NAME = "mcp__keypal_line__send_image_url"
 LIST_CHAT_MEMBERS_TOOL_NAME = "mcp__keypal_line__list_chat_members"
 UPDATE_CHAT_PROFILE_TOOL_NAME = "mcp__keypal_line__update_chat_profile"
+UPDATE_EMOTION_TOOL_NAME = "mcp__keypal_line__update_emotion"
 OPEN_THREAD_TOOL_NAME = "mcp__keypal_line__open_thread_on_message"
