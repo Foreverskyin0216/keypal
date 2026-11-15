@@ -19,8 +19,10 @@ from typing import Any
 
 from keypal.config import settings
 from keypal.services.base import DRAFT_UPDATE_INTERVAL, UsageStats
-from keypal.services.omp_rpc import OmpRpcClient, OmpRpcError
+from keypal.services.omp_rpc import HostTool, OmpRpcClient, OmpRpcError
+from keypal.services.safety import _check_dangerous, danger_gate
 from keypal.services.status import tool_status
+from keypal.tools.server import KEYPAL_LINE_TOOL_SPECS
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +88,23 @@ def _message_text(message: Any) -> str:
     return "".join(parts)
 
 
+def _parse_approval(title: str) -> tuple[str, str]:
+    """Parse omp's approval title into (tool name, command/path detail)."""
+    lines = title.splitlines()
+    tool_name = ""
+    detail = ""
+    for index, line in enumerate(lines):
+        if line.startswith("Allow tool: "):
+            tool_name = line[len("Allow tool: ") :].strip()
+        elif line.startswith("Command: "):
+            detail = "\n".join([line[len("Command: ") :].strip(), *lines[index + 1 :]]).strip()
+            break
+        elif line.startswith("Path: "):
+            detail = line[len("Path: ") :].strip()
+            break
+    return tool_name, detail
+
+
 class OmpChatService:
     """Chat service powered by omp's RPC mode with streaming support."""
 
@@ -104,10 +123,24 @@ class OmpChatService:
         self._model = settings.omp_model
         self._allowed_tools = _normalize_tools(allowed_tools)
         self._enable_keypal_line_tools = enable_keypal_line_tools
+        self._host_tools: tuple[HostTool, ...] = ()
+        if enable_keypal_line_tools:
+            self._host_tools = tuple(
+                HostTool(
+                    name=spec.name,
+                    description=spec.description,
+                    parameters=spec.json_schema(),
+                    handler=spec.handler,
+                    label=spec.name,
+                    load_mode="essential",
+                )
+                for spec in KEYPAL_LINE_TOOL_SPECS
+            )
+            # Host tools are registered after startup via set_host_tools and
+            # enabled automatically; --tools only accepts built-in names.
         self._clients: dict[int, OmpRpcClient] = {}
         self._usage: dict[int, UsageStats] = {}
         self._last_cost: dict[int, float] = {}
-        self._warned_line_tools = False
 
     # --- client lifecycle ---------------------------------------------
 
@@ -116,12 +149,8 @@ class OmpChatService:
         if client is not None:
             return client
 
-        if self._enable_keypal_line_tools and not self._warned_line_tools:
-            self._warned_line_tools = True
-            logger.warning(
-                "keypal_line MCP tools are not ported to the omp harness yet; "
-                "LINE turns will run without reactions/stickers/image tools."
-            )
+        if self._enable_keypal_line_tools and not self._host_tools:
+            logger.warning("LINE tools requested but no tool specifications were found")
 
         client = OmpRpcClient(
             executable=settings.omp_bin,
@@ -131,6 +160,7 @@ class OmpChatService:
             cwd=PROJECT_DIR,
             tools=self._allowed_tools,
             approval_mode=settings.omp_approval_mode,
+            host_tools=self._host_tools,
         )
         await client.start()
         self._clients[user_id] = client
@@ -242,12 +272,40 @@ class OmpChatService:
                 break
 
             elif event_type == "extension_ui_request":
-                # --no-ui keeps extensions headless; log anything that leaks
-                # through instead of deadlocking the stream.
-                logger.debug("Ignoring omp UI request: %s", event.get("method"))
+                await self._handle_ui_request(user_id, event, client)
 
         await self._record_usage(user_id, client)
         return accumulated.strip() or "..."
+
+    async def _handle_ui_request(self, user_id: int, request: dict[str, Any], client: OmpRpcClient) -> None:
+        method = request.get("method")
+        request_id = request.get("id")
+        if not isinstance(request_id, str):
+            return
+
+        # Passive UI updates need no response.
+        if method in ("setWidget", "setStatus", "notify", "setTitle", "set_editor_text"):
+            return
+
+        if method == "select":
+            tool_name, detail = _parse_approval(str(request.get("title") or ""))
+            if tool_name == "bash" and detail:
+                danger = _check_dangerous(detail)
+                if danger:
+                    allowed = await danger_gate.check(user_id, request_id, detail, danger)
+                    await client.send_ui_value(request_id, "Approve" if allowed else "Deny")
+                    return
+            # Non-dangerous write/exec prompts are auto-approved; the previous
+            # Claude harness ran with bypassPermissions.
+            await client.send_ui_value(request_id, "Approve")
+            return
+
+        if method == "confirm":
+            await client.send_ui_confirmation(request_id, False)
+            return
+
+        # input/editor/ask and unknown requests: cancel so the turn does not hang.
+        await client.cancel_ui_request(request_id)
 
     async def _record_usage(self, user_id: int, client: OmpRpcClient) -> None:
         try:

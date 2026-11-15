@@ -8,8 +8,9 @@ import shutil
 
 import pytest
 
-from keypal.services.omp_chat import OmpChatService, _encode_images, _normalize_tools
-from keypal.services.omp_rpc import OmpRpcClient, OmpRpcError
+from keypal.services.omp_chat import OmpChatService, _encode_images, _normalize_tools, _parse_approval
+from keypal.services.omp_rpc import HostTool, OmpRpcClient, OmpRpcError
+from keypal.services.safety import danger_gate
 
 
 class FakeOmpClient:
@@ -141,3 +142,149 @@ async def test_start_reports_exit_before_ready(tmp_path) -> None:
     client = OmpRpcClient(executable=str(fake))
     with pytest.raises(OmpRpcError, match="before the ready frame"):
         await client.start()
+
+
+def test_line_host_tools_registered() -> None:
+    service = OmpChatService(
+        system_prompt="test",
+        allowed_tools=["WebSearch", "mcp__keypal_line__react_to_message"],
+        enable_keypal_line_tools=True,
+    )
+    names = {tool.name for tool in service._host_tools}
+    assert names == {
+        "react_to_message",
+        "send_sticker",
+        "send_image_url",
+        "list_chat_members",
+        "open_thread_on_message",
+    }
+    assert service._allowed_tools is not None
+    assert "web_search" in service._allowed_tools
+    # Host tools are registered via set_host_tools, not --tools.
+    assert "react_to_message" not in service._allowed_tools
+
+
+async def test_host_tool_call_returns_result(monkeypatch) -> None:
+    async def handler(args):
+        return f"echo:{args['message']}"
+
+    tool = HostTool(name="echo_host", description="echo", parameters={"type": "object"}, handler=handler)
+    client = OmpRpcClient(host_tools=[tool])
+    sent = []
+
+    async def fake_send(payload):
+        sent.append(payload)
+
+    monkeypatch.setattr(client, "_send_notification", fake_send)
+    await client._handle_host_tool_call({"id": "h1", "toolName": "echo_host", "arguments": {"message": "hi"}})
+    assert sent[0]["type"] == "host_tool_result"
+    assert sent[0]["result"]["content"][0]["text"] == "echo:hi"
+    assert "isError" not in sent[0]
+
+
+async def test_host_tool_error_flag_is_promoted(monkeypatch) -> None:
+    async def handler(args):
+        return {"content": [{"type": "text", "text": "nope"}], "is_error": True}
+
+    tool = HostTool(name="fail_host", description="fail", parameters={"type": "object"}, handler=handler)
+    client = OmpRpcClient(host_tools=[tool])
+    sent = []
+
+    async def fake_send(payload):
+        sent.append(payload)
+
+    monkeypatch.setattr(client, "_send_notification", fake_send)
+    await client._handle_host_tool_call({"id": "h1", "toolName": "fail_host", "arguments": {}})
+    assert sent[0]["isError"] is True
+    assert "is_error" not in sent[0]["result"]
+
+
+def test_parse_approval() -> None:
+    assert _parse_approval("Allow tool: bash\nCommand: rm -rf /tmp/x") == ("bash", "rm -rf /tmp/x")
+    assert _parse_approval("Allow tool: write\nPath: /tmp/a.txt") == ("write", "/tmp/a.txt")
+
+
+class FakeUiClient:
+    def __init__(self) -> None:
+        self.values = []
+        self.confirmations = []
+        self.cancelled = []
+
+    async def send_ui_value(self, request_id, value):
+        self.values.append((request_id, value))
+
+    async def send_ui_confirmation(self, request_id, confirmed):
+        self.confirmations.append((request_id, confirmed))
+
+    async def cancel_ui_request(self, request_id):
+        self.cancelled.append(request_id)
+
+
+async def test_approval_bridge_denies_dangerous_bash(monkeypatch) -> None:
+    service = OmpChatService(system_prompt="test")
+    client = FakeUiClient()
+    calls = []
+
+    async def fake_check(user_id, approval_id, command, label):
+        calls.append((user_id, approval_id, command, label))
+        return False
+
+    monkeypatch.setattr(danger_gate, "check", fake_check)
+    await service._handle_ui_request(
+        1,
+        {
+            "type": "extension_ui_request",
+            "id": "u1",
+            "method": "select",
+            "title": "Allow tool: bash\nCommand: rm -rf /tmp/x",
+            "options": ["Approve", "Deny"],
+        },
+        client,
+    )
+    assert calls[0][2] == "rm -rf /tmp/x"
+    assert client.values == [("u1", "Deny")]
+
+
+async def test_approval_bridge_approves_safe_bash(monkeypatch) -> None:
+    service = OmpChatService(system_prompt="test")
+    client = FakeUiClient()
+
+    async def fake_check(user_id, approval_id, command, label):
+        raise AssertionError("safe command must not reach the gate")
+
+    monkeypatch.setattr(danger_gate, "check", fake_check)
+    await service._handle_ui_request(
+        1,
+        {
+            "type": "extension_ui_request",
+            "id": "u1",
+            "method": "select",
+            "title": "Allow tool: bash\nCommand: echo hi",
+            "options": ["Approve", "Deny"],
+        },
+        client,
+    )
+    assert client.values == [("u1", "Approve")]
+
+
+async def test_approval_bridge_ignores_passive_ui() -> None:
+    service = OmpChatService(system_prompt="test")
+    client = FakeUiClient()
+
+    await service._handle_ui_request(
+        1,
+        {"type": "extension_ui_request", "id": "u1", "method": "setWidget"},
+        client,
+    )
+    assert not client.values
+    assert not client.confirmations
+    assert not client.cancelled
+
+
+def test_build_command_uses_always_ask_and_no_session() -> None:
+    client = OmpRpcClient(approval_mode="always-ask")
+    cmd = client._build_command()
+    assert "--approval-mode" in cmd
+    assert "always-ask" in cmd
+    assert "--no-session" in cmd
+    assert "--no-ui" not in cmd

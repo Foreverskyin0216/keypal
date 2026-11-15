@@ -141,7 +141,7 @@ def _line_ctx(event) -> ChannelContext:
 
 
 def _call(tool, args):
-    return tool.handler(args)
+    return tool(args)
 
 
 async def test_open_thread_defaults_to_quoted_message():

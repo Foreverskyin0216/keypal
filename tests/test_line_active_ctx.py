@@ -50,7 +50,7 @@ def _ctx(event: _FakeSquareEvent) -> ChannelContext:
 
 
 def _call(tool, args):
-    return tool.handler(args)
+    return tool(args)
 
 
 @pytest.fixture(autouse=True)

@@ -31,10 +31,9 @@ def _line_ctx(event: _FakeEvent) -> ChannelContext:
     )
 
 
-# The @tool decorator wraps the underlying coroutine; SdkMcpTool exposes
-# `.handler` as the original async function. Call via the unwrapped path.
+# Tools are plain async functions; call them directly.
 def _call(args):
-    return _react_to_message.handler(args)
+    return _react_to_message(args)
 
 
 async def test_react_dispatches_to_event():

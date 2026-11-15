@@ -20,12 +20,37 @@ from __future__ import annotations
 
 import json as _json
 import logging
-
-from claude_agent_sdk import create_sdk_mcp_server, tool
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import Any
 
 from keypal.tools.context import ChannelContext, NoChannelContextError, current
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class LineToolSpec:
+    """Harness-neutral description of a LINE tool."""
+
+    name: str
+    description: str
+    parameters: dict[str, Any]
+    handler: Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
+    required: tuple[str, ...] = ()
+
+    def json_schema(self) -> dict[str, Any]:
+        """Convert the SDK shorthand parameter map into JSON Schema for omp."""
+        type_map = {int: "integer", str: "string", float: "number", bool: "boolean"}
+        return {
+            "type": "object",
+            "properties": {
+                name: {"type": type_map.get(param_type, "string")} for name, param_type in self.parameters.items()
+            },
+            "required": list(self.required),
+            "additionalProperties": False,
+        }
+
 
 # --- Active context holder ----------------------------------------------------
 #
@@ -114,18 +139,6 @@ _REACTION_NAMES = {
 }
 
 
-@tool(
-    "react_to_message",
-    (
-        "React to a LINE message with an emoji. Default target is the message "
-        "that triggered this turn; pass message_id to react to a different "
-        "message — e.g. one shown in the [Recent messages] section of the "
-        "prompt. Call this tool multiple times in one turn to react to "
-        "several messages. Reaction types: 1=love (heart), 2=like (thumbs up), "
-        "3=haha, 4=wow, 5=sad, 6=angry. LINE-only."
-    ),
-    {"reaction_type": int, "message_id": str},
-)
 async def _react_to_message(args: dict) -> dict:
     ctx = _line_ctx()
     if isinstance(ctx, dict):
@@ -194,16 +207,6 @@ async def _react_to_message(args: dict) -> dict:
 _STKVER_DEFAULT = "100"
 
 
-@tool(
-    "send_sticker",
-    (
-        "Send a LINE sticker to the current chat. Stickers are identified by "
-        "a (package_id, sticker_id) pair from LINE's sticker catalog. "
-        "Useful for richer emotional expression than the 6 reactions. The "
-        "sticker is sent as a new message, not a reaction. LINE-only."
-    ),
-    {"package_id": int, "sticker_id": int},
-)
 async def _send_sticker(args: dict) -> dict:
     ctx = _line_ctx()
     if isinstance(ctx, dict):
@@ -262,18 +265,6 @@ _MAX_IMAGE_BYTES = 5 * 1024 * 1024  # match Anthropic's image upload cap
 _ALLOWED_IMAGE_MIMES = {"image/jpeg", "image/png", "image/gif", "image/webp"}
 
 
-@tool(
-    "send_image_url",
-    (
-        "Download an image from a public URL and send it to the current LINE "
-        "chat. Use for sharing imagery you found via WebSearch / WebFetch or "
-        "any other publicly-reachable URL. caption is optional — LINE has no "
-        "native caption for images, so a non-empty caption is sent as a "
-        "follow-up text message. Max 5MB. Square sends are not yet supported "
-        "and will return an error."
-    ),
-    {"url": str, "caption": str},
-)
 async def _send_image_url(args: dict) -> dict:
     ctx = _line_ctx()
     if isinstance(ctx, dict):
@@ -375,17 +366,6 @@ def _square_member_list(result: dict) -> list[dict[str, str]]:
     return out
 
 
-@tool(
-    "list_chat_members",
-    (
-        "List the participants in the current chat as JSON: "
-        '[{"mid": ..., "display_name": ...}, ...]. '
-        "Talk DM returns the single conversation partner. Talk groups/rooms "
-        "and Squares return all visible members. Use to address someone by "
-        "name or to check who's around before sending a follow-up. LINE-only."
-    ),
-    {},
-)
 async def _list_chat_members(args: dict) -> dict:
     ctx = _line_ctx()
     if isinstance(ctx, dict):
@@ -437,19 +417,6 @@ def _square_thread_mid_from_response(result: object) -> str:
     return result.get(1) or result.get("threadMid") or ""
 
 
-@tool(
-    "open_thread_on_message",
-    (
-        "Open (or get) a Square thread anchored to a message and post the "
-        "first reply into it. Use when the user asks you to spin off a sub-"
-        "discussion below a specific message — e.g. 'open a thread on this' "
-        "while quoting a target. message_id is optional: when omitted the "
-        "tool defaults to the QUOTED message id if the user replied to one, "
-        "else to the @-mention message itself. text is the post body. "
-        "Square (OpenChat) only — Talk groups don't have threads."
-    ),
-    {"text": str, "message_id": str},
-)
 async def _open_thread_on_message(args: dict) -> dict:
     ctx = _line_ctx()
     if isinstance(ctx, dict):
@@ -538,20 +505,89 @@ def _extract_sent_thread_message_id(reply_result: object) -> str:
     return msg.get(4) or msg.get("id") or ""
 
 
+# --- Tool specifications ---------------------------------------------------
+
+KEYPAL_LINE_TOOL_SPECS: tuple[LineToolSpec, ...] = (
+    LineToolSpec(
+        name="react_to_message",
+        description=(
+            "React to a LINE message with an emoji. Default target is the message "
+            "that triggered this turn; pass message_id to react to a different "
+            "message — e.g. one shown in the [Recent messages] section of the "
+            "prompt. Call this tool multiple times in one turn to react to "
+            "several messages. Reaction types: 1=love (heart), 2=like (thumbs up), "
+            "3=haha, 4=wow, 5=sad, 6=angry. LINE-only."
+        ),
+        parameters={"reaction_type": int, "message_id": str},
+        handler=_react_to_message,
+        required=("reaction_type",),
+    ),
+    LineToolSpec(
+        name="send_sticker",
+        description=(
+            "Send a LINE sticker to the current chat. Stickers are identified by "
+            "a (package_id, sticker_id) pair from LINE's sticker catalog. "
+            "Useful for richer emotional expression than the 6 reactions. The "
+            "sticker is sent as a new message, not a reaction. LINE-only."
+        ),
+        parameters={"package_id": int, "sticker_id": int},
+        handler=_send_sticker,
+        required=("package_id", "sticker_id"),
+    ),
+    LineToolSpec(
+        name="send_image_url",
+        description=(
+            "Download an image from a public URL and send it to the current LINE "
+            "chat. Use for sharing imagery you found via WebSearch / WebFetch or "
+            "any other publicly-reachable URL. caption is optional — LINE has no "
+            "native caption for images, so a non-empty caption is sent as a "
+            "follow-up text message. Max 5MB. Square sends are not yet supported "
+            "and will return an error."
+        ),
+        parameters={"url": str, "caption": str},
+        handler=_send_image_url,
+        required=("url",),
+    ),
+    LineToolSpec(
+        name="list_chat_members",
+        description=(
+            "List the participants in the current chat as JSON: "
+            '[{"mid": ..., "display_name": ...}, ...]. '
+            "Talk DM returns the single conversation partner. Talk groups/rooms "
+            "and Squares return all visible members. Use to address someone by "
+            "name or to check who's around before sending a follow-up. LINE-only."
+        ),
+        parameters={},
+        handler=_list_chat_members,
+    ),
+    LineToolSpec(
+        name="open_thread_on_message",
+        description=(
+            "Open (or get) a Square thread anchored to a message and post the "
+            "first reply into it. Use when the user asks you to spin off a sub-"
+            "discussion below a specific message — e.g. 'open a thread on this' "
+            "while quoting a target. message_id is optional: when omitted the "
+            "tool defaults to the QUOTED message id if the user replied to one, "
+            "else to the @-mention message itself. text is the post body. "
+            "Square (OpenChat) only — Talk groups don't have threads."
+        ),
+        parameters={"text": str, "message_id": str},
+        handler=_open_thread_on_message,
+        required=("text",),
+    ),
+)
+
+
 # --- Server registration --------------------------------------------------
 
 
 def build_keypal_mcp_server():
     """Construct the in-proc SDK MCP server config for keypal-line tools."""
+    from claude_agent_sdk import create_sdk_mcp_server, tool
+
     return create_sdk_mcp_server(
         name="keypal_line",
-        tools=[
-            _react_to_message,
-            _send_sticker,
-            _send_image_url,
-            _list_chat_members,
-            _open_thread_on_message,
-        ],
+        tools=[tool(spec.name, spec.description, spec.parameters)(spec.handler) for spec in KEYPAL_LINE_TOOL_SPECS],
     )
 
 

@@ -63,7 +63,7 @@ def _line(event) -> ChannelContext:
 
 
 def _call(tool, args):
-    return tool.handler(args)
+    return tool(args)
 
 
 # --- send_sticker ----------------------------------------------------------

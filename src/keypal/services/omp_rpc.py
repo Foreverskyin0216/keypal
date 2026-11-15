@@ -14,10 +14,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import inspect
 import json
 import logging
 from collections import deque
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +29,27 @@ READY_TIMEOUT = 30.0
 COMMAND_TIMEOUT = 60.0
 SHUTDOWN_TIMEOUT = 10.0
 STDERR_HISTORY = 40
+
+
+@dataclass(frozen=True)
+class HostTool:
+    """A tool implemented by the Python host and exposed to omp."""
+
+    name: str
+    description: str
+    parameters: dict[str, Any]
+    handler: Callable[[dict[str, Any]], Awaitable[Any] | Any]
+    label: str | None = None
+    hidden: bool = False
+    load_mode: str | None = None
+
+
+def _normalize_host_tool_result(result: Any) -> dict[str, Any]:
+    if isinstance(result, str):
+        return {"content": [{"type": "text", "text": result}]}
+    if isinstance(result, dict):
+        return dict(result)
+    raise TypeError("Host tool handlers must return a string or a result mapping")
 
 
 class OmpRpcError(RuntimeError):
@@ -53,6 +76,8 @@ class OmpRpcClient:
         tools: Sequence[str] | None = None,
         approval_mode: str = "yolo",
         no_session: bool = True,
+        no_ui: bool = False,
+        host_tools: Sequence[HostTool] = (),
         extra_args: Sequence[str] = (),
     ) -> None:
         self._executable = executable
@@ -63,6 +88,9 @@ class OmpRpcClient:
         self._tools = tuple(tools) if tools is not None else None
         self._approval_mode = approval_mode
         self._no_session = no_session
+        self._no_ui = no_ui
+        self._host_tools = tuple(host_tools)
+        self._host_tools_by_name = {tool.name: tool for tool in self._host_tools}
         self._extra_args = tuple(extra_args)
 
         self._proc: asyncio.subprocess.Process | None = None
@@ -70,6 +98,8 @@ class OmpRpcClient:
         self._stderr_task: asyncio.Task[None] | None = None
         self._pending: dict[str, asyncio.Future[dict[str, Any]]] = {}
         self._events: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        self._host_tool_tasks: dict[str, asyncio.Task[None]] = {}
+        self._write_lock = asyncio.Lock()
         self._ready = asyncio.Event()
         self._ready_error: str | None = None
         self._request_id = 0
@@ -79,7 +109,9 @@ class OmpRpcClient:
     # --- lifecycle -----------------------------------------------------
 
     def _build_command(self) -> list[str]:
-        cmd = [self._executable, "--mode", "rpc", "--no-ui"]
+        cmd = [self._executable, "--mode", "rpc"]
+        if self._no_ui:
+            cmd.append("--no-ui")
         if self._model:
             cmd += ["--model", self._model]
         if self._thinking:
@@ -133,12 +165,22 @@ class OmpRpcClient:
             await self.stop()
             raise OmpRpcError("startup", detail)
 
+        if self._host_tools:
+            await self._send(
+                "set_host_tools",
+                tools=[self._host_tool_definition(tool) for tool in self._host_tools],
+            )
+
     async def stop(self) -> None:
         """Close stdin and reap the process, escalating if needed."""
         proc = self._proc
         if proc is None:
             return
         self._proc = None
+
+        for task in list(self._host_tool_tasks.values()):
+            task.cancel()
+        self._host_tool_tasks.clear()
 
         with contextlib.suppress(Exception):
             if proc.stdin is not None and not proc.stdin.is_closing():
@@ -227,6 +269,19 @@ class OmpRpcClient:
                 if future is not None and not future.done():
                     future.set_result(frame)
             return
+        if frame_type == "host_tool_call":
+            request_id = frame.get("id")
+            task = asyncio.create_task(self._handle_host_tool_call(frame))
+            if isinstance(request_id, str):
+                self._host_tool_tasks[request_id] = task
+                task.add_done_callback(lambda _task, rid=request_id: self._host_tool_tasks.pop(rid, None))
+            return
+        if frame_type == "host_tool_cancel":
+            target_id = frame.get("targetId")
+            task = self._host_tool_tasks.get(target_id) if isinstance(target_id, str) else None
+            if task is not None:
+                task.cancel()
+            return
         # Everything else is a session event for the prompt loop.
         self._events.put_nowait(frame)
 
@@ -250,11 +305,12 @@ class OmpRpcClient:
 
         payload = {"id": request_id, "type": command, **fields}
         try:
-            try:
-                proc.stdin.write((json.dumps(payload, ensure_ascii=False) + "\n").encode())
-                await proc.stdin.drain()
-            except (BrokenPipeError, ConnectionResetError) as exc:
-                raise OmpRpcError(command, "omp RPC process is not writable") from exc
+            async with self._write_lock:
+                try:
+                    proc.stdin.write((json.dumps(payload, ensure_ascii=False) + "\n").encode())
+                    await proc.stdin.drain()
+                except (BrokenPipeError, ConnectionResetError) as exc:
+                    raise OmpRpcError(command, "omp RPC process is not writable") from exc
             response = await asyncio.wait_for(future, timeout=COMMAND_TIMEOUT)
         finally:
             self._pending.pop(request_id, None)
@@ -262,6 +318,103 @@ class OmpRpcClient:
         if not response.get("success"):
             raise OmpRpcError(command, str(response.get("error", "unknown error")), response.get("code"))
         return request_id, response.get("data") or {}
+
+    async def _send_notification(self, payload: dict[str, Any]) -> None:
+        """Write a notification frame that has no command response."""
+        proc = self._proc
+        if proc is None or proc.stdin is None or self._closed:
+            return
+        async with self._write_lock:
+            try:
+                proc.stdin.write((json.dumps(payload, ensure_ascii=False) + "\n").encode())
+                await proc.stdin.drain()
+            except (BrokenPipeError, ConnectionResetError):
+                return
+
+    def _host_tool_definition(self, tool: HostTool) -> dict[str, Any]:
+        definition: dict[str, Any] = {
+            "name": tool.name,
+            "description": tool.description,
+            "parameters": tool.parameters,
+        }
+        if tool.label:
+            definition["label"] = tool.label
+        if tool.hidden:
+            definition["hidden"] = True
+        if tool.load_mode:
+            definition["loadMode"] = tool.load_mode
+        return definition
+
+    async def _handle_host_tool_call(self, frame: dict[str, Any]) -> None:
+        request_id = frame.get("id")
+        tool_name = frame.get("toolName")
+        arguments = frame.get("arguments")
+        if not isinstance(request_id, str) or not isinstance(tool_name, str):
+            return
+
+        tool = self._host_tools_by_name.get(tool_name)
+        if tool is None:
+            await self._send_notification(
+                {
+                    "type": "host_tool_result",
+                    "id": request_id,
+                    "result": {
+                        "content": [{"type": "text", "text": f'Host tool "{tool_name}" is not registered'}],
+                        "details": {},
+                    },
+                    "isError": True,
+                }
+            )
+            return
+
+        if not isinstance(arguments, dict):
+            await self._send_notification(
+                {
+                    "type": "host_tool_result",
+                    "id": request_id,
+                    "result": {
+                        "content": [{"type": "text", "text": "Host tool arguments must be an object"}],
+                        "details": {},
+                    },
+                    "isError": True,
+                }
+            )
+            return
+
+        try:
+            result = tool.handler(arguments)
+            if inspect.isawaitable(result):
+                result = await result
+            normalized = _normalize_host_tool_result(result)
+            is_error = bool(normalized.pop("is_error", False)) or bool(normalized.pop("isError", False))
+            payload: dict[str, Any] = {"type": "host_tool_result", "id": request_id, "result": normalized}
+            if is_error:
+                payload["isError"] = True
+            await self._send_notification(payload)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.warning("Host tool %s failed", tool_name, exc_info=True)
+            await self._send_notification(
+                {
+                    "type": "host_tool_result",
+                    "id": request_id,
+                    "result": {
+                        "content": [{"type": "text", "text": str(exc)}],
+                        "details": {},
+                    },
+                    "isError": True,
+                }
+            )
+
+    async def send_ui_value(self, request_id: str, value: str) -> None:
+        await self._send_notification({"type": "extension_ui_response", "id": request_id, "value": value})
+
+    async def send_ui_confirmation(self, request_id: str, confirmed: bool) -> None:
+        await self._send_notification({"type": "extension_ui_response", "id": request_id, "confirmed": confirmed})
+
+    async def cancel_ui_request(self, request_id: str) -> None:
+        await self._send_notification({"type": "extension_ui_response", "id": request_id, "cancelled": True})
 
     async def prompt(
         self,
