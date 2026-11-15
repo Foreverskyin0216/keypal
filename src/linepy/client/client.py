@@ -1195,6 +1195,7 @@ class Client(TypedEventEmitter):
 
         # Thrift field IDs for OperationResponse
         OP_RESPONSE_FIELD_OPERATIONS = 1
+        OP_RESPONSE_FIELD_HAS_MORE_OPS = 2
         OP_RESPONSE_FIELD_GLOBAL_EVENTS = 3
         OP_RESPONSE_FIELD_INDIVIDUAL_EVENTS = 4
 
@@ -1222,16 +1223,54 @@ class Client(TypedEventEmitter):
                     individual_rev=individual_rev,
                 )
 
-                # Check for full sync response (field 2)
+                # Check for full sync response (field 2). Do not advance the
+                # cursor yet: if the batch was truncated (hasMoreOps), moving
+                # to nextRevision would skip the remaining messages.
                 full_sync = result.get(FIELD_FULL_SYNC_RESPONSE, {})
-                if full_sync:
-                    # Get next revision (field 2)
-                    next_rev = full_sync.get(FULL_SYNC_FIELD_NEXT_REVISION)
-                    if next_rev:
-                        revision = next_rev
 
                 # Get operation response (field 1)
                 op_response = result.get(FIELD_OPERATION_RESPONSE, {})
+                operations = op_response.get(OP_RESPONSE_FIELD_OPERATIONS, [])
+                has_more_ops = bool(op_response.get(OP_RESPONSE_FIELD_HAS_MORE_OPS, False))
+
+                # Process every operation in this batch. A single malformed
+                # event must not skip the messages that follow it.
+                for op in operations:
+                    try:
+                        self.emit("event", op)
+
+                        # Update revision from operation (field 1)
+                        op_revision = op.get(OP_FIELD_REVISION)
+                        if op_revision and op_revision > revision:
+                            revision = op_revision
+
+                        # Get operation type (field 3) - this is an enum value (int)
+                        op_type = op.get(OP_FIELD_TYPE)
+                        if op_type in (SEND_MESSAGE, RECEIVE_MESSAGE):
+                            # Get message (field 20)
+                            message = op.get(OP_FIELD_MESSAGE, {})
+
+                            # Check for E2EE using contentMetadata.e2eeVersion (like linejs)
+                            # Field 18 = contentMetadata
+                            content_metadata = message.get(18) or message.get("contentMetadata", {})
+                            e2ee_version = content_metadata.get("e2eeVersion") if content_metadata else None
+
+                            # Decrypt if e2eeVersion is set (linejs just checks e2eeVersion)
+                            if e2ee_version:
+                                try:
+                                    message = await self.base.e2ee.decrypt_e2ee_message(message)
+                                except Exception as e:
+                                    # Log E2EE decryption error but still emit the message
+                                    logger.warning(f"[Talk] E2EE decrypt failed: {e}")
+
+                            self.emit("message", TalkMessage(message, self))
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception:
+                        logger.exception(
+                            "[Talk] Failed to process operation at revision %s",
+                            op.get(OP_FIELD_REVISION),
+                        )
 
                 # Update globalRev from globalEvents (field 3)
                 global_events = op_response.get(OP_RESPONSE_FIELD_GLOBAL_EVENTS, {})
@@ -1247,42 +1286,19 @@ class Client(TypedEventEmitter):
                     if new_individual_rev:
                         individual_rev = new_individual_rev
 
-                # Process operations (field 1 of OperationResponse)
-                operations = op_response.get(OP_RESPONSE_FIELD_OPERATIONS, [])
-                for op in operations:
-                    self.emit("event", op)
-
-                    # Update revision from operation (field 1)
-                    op_revision = op.get(OP_FIELD_REVISION)
-                    if op_revision and op_revision > revision:
-                        revision = op_revision
-
-                    # Get operation type (field 3) - this is an enum value (int)
-                    op_type = op.get(OP_FIELD_TYPE)
-                    if op_type in (SEND_MESSAGE, RECEIVE_MESSAGE):
-                        # Get message (field 20)
-                        message = op.get(OP_FIELD_MESSAGE, {})
-
-                        # Check for E2EE using contentMetadata.e2eeVersion (like linejs)
-                        # Field 18 = contentMetadata
-                        content_metadata = message.get(18) or message.get("contentMetadata", {})
-                        e2ee_version = content_metadata.get("e2eeVersion") if content_metadata else None
-
-                        # Decrypt if e2eeVersion is set (linejs just checks e2eeVersion)
-                        if e2ee_version:
-                            try:
-                                message = await self.base.e2ee.decrypt_e2ee_message(message)
-                            except Exception as e:
-                                # Log E2EE decryption error but still emit the message
-                                logger.warning(f"[Talk] E2EE decrypt failed: {e}")
-
-                        self.emit("message", TalkMessage(message, self))
+                # Safe to jump to the full-sync cursor only after every
+                # pending operation in this batch has been processed.
+                if full_sync and not has_more_ops:
+                    next_rev = full_sync.get(FULL_SYNC_FIELD_NEXT_REVISION)
+                    if next_rev:
+                        revision = max(revision, next_rev)
 
                 # A long poll normally blocks until an event, but some servers
                 # return an empty operation list immediately. Sleep briefly so
-                # an empty response cannot busy-loop the listener.
+                # an empty response cannot busy-loop the listener. If the
+                # server says more operations are pending, retry quickly.
                 if not operations:
-                    await asyncio.sleep(1.0)
+                    await asyncio.sleep(0.1 if has_more_ops else 1.0)
 
             except asyncio.CancelledError:
                 logger.info("[Talk] Listener cancelled")
@@ -1365,7 +1381,8 @@ class Client(TypedEventEmitter):
 
                 # Process events (field 2)
                 events = result.get(FIELD_EVENTS, [])
-                for event in events:
+
+                def _handle_square_event(event: dict) -> None:
                     self.emit("square:event", event)
 
                     # Get event type (field 3) - this is an enum value (int)
@@ -1423,6 +1440,14 @@ class Client(TypedEventEmitter):
                                     square_chat_mid_override=chat_mid,
                                 ),
                             )
+
+                for event in events:
+                    try:
+                        _handle_square_event(event)
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception:
+                        logger.exception("[Square] Failed to process event")
 
                 # Handle pagination: if there's a continuation token, keep fetching
                 # until all pending events are retrieved before going to long polling
