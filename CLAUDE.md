@@ -175,6 +175,17 @@ make lint
 | `TRIAGE_MAX_CALLS_PER_MINUTE` | No | `12` | Per-chat triage budget |
 | `TRIAGE_COOLDOWN_SECONDS` | No | `30` | Quiet period after a positive triage decision |
 | `TRIAGE_RECENT_MESSAGES` | No | `20` | Recent messages included in the triage prompt |
+| `RHYTHM_ENABLED` | No | `true` | Generate one daily life rhythm and inject it into prompts |
+| `RHYTHM_TIMEZONE` | No | `Asia/Taipei` | Local timezone used for the daily date and current time |
+| `RHYTHM_DAYS_TO_KEEP` | No | `7` | Number of daily rhythms retained |
+| `RHYTHM_DRAMA_PERCENT` | No | `20` | Deterministic chance (0–100) that a day gets one notable event |
+| `RHYTHM_BASE_URL` | No | — | Rhythm endpoint; empty = `TRIAGE_BASE_URL` |
+| `RHYTHM_API_KEY` | No | — | Rhythm key; empty = `TRIAGE_API_KEY` |
+| `RHYTHM_MODEL` | No | — | Rhythm model; empty = `TRIAGE_MODEL` |
+| `RHYTHM_TIMEOUT_SECONDS` | No | `20` | Rhythm generation timeout |
+| `RHYTHM_MAX_TOKENS` | No | `800` | Rhythm JSON output cap |
+| `RHYTHM_TEMPERATURE` | No | `0.9` | Rhythm generation temperature |
+| `RHYTHM_DISABLE_THINKING` | No | `true` | Send `thinking: disabled` for DeepSeek |
 | `LINE_ENABLE_BASHKIT` | No | `false` | Enable the sandboxed bashkit tool for LINE |
 | `LINE_BASHKIT_DMS_ONLY` | No | `true` | Refuse bashkit in groups/rooms/Squares |
 | `LINE_BASHKIT_RATE_LIMIT` | No | `10` | Max bashkit calls per user per minute |

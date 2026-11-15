@@ -117,6 +117,46 @@ OpenAI-compatible model before the main agent is invoked:
 Direct messages, @-mentions, and replies to the bot bypass triage. If triage
 is disabled or has no API key, non-direct group messages stay silent.
 
+### Daily rhythm
+
+The bot can generate one daily life rhythm and inject it as a stable block.
+It uses the triage endpoint/key by default; without a key it falls back to a
+deterministic local timeline. `RHYTHM_DRAMA_PERCENT` controls how often a day
+gets one notable event (0–100, deterministic per date).
+
+| Variable | Default | Notes |
+|----------|---------|-------|
+| `RHYTHM_ENABLED` | `true` | Generate and inject one rhythm per local day. |
+| `RHYTHM_TIMEZONE` | `Asia/Taipei` | Timezone for the daily date and `[Now: HH:MM]`. |
+| `RHYTHM_DAYS_TO_KEEP` | `7` | Number of daily rhythms retained. |
+| `RHYTHM_DRAMA_PERCENT` | `20` | Chance (0–100) that a day gets a notable event. |
+| `RHYTHM_BASE_URL` | — | Rhythm endpoint; empty = `TRIAGE_BASE_URL`. |
+| `RHYTHM_API_KEY` | — | Rhythm key; empty = `TRIAGE_API_KEY`. |
+| `RHYTHM_MODEL` | — | Rhythm model; empty = `TRIAGE_MODEL`. |
+| `RHYTHM_TIMEOUT_SECONDS` | `20` | Generation timeout. |
+| `RHYTHM_MAX_TOKENS` | `800` | JSON output cap. |
+| `RHYTHM_TEMPERATURE` | `0.9` | Generation temperature. |
+| `RHYTHM_DISABLE_THINKING` | `true` | Send `thinking: disabled` for DeepSeek. |
+
+Rendered block:
+
+```text
+[Today's rhythm]
+date: 2026-11-15
+weekday: Saturday
+mood: calm
+energy: medium
+08:00 早餐與整理房間 (low)
+10:30 採買與備料 (medium)
+16:00 散步與喝咖啡 (high)
+19:00 晚餐與散步 (high)
+notes: 今天節奏和平常差不多。
+(Let this shape your tone and availability; do not recite it unless asked.)
+```
+
+`[Now: HH:MM]` is appended separately after the stable blocks, so the daily
+rhythm and chat profile can stay cached while the current time changes.
+
 ## Commands
 
 | Command | Description |

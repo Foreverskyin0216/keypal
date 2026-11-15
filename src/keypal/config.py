@@ -49,6 +49,20 @@ class Settings(BaseSettings):
     triage_max_calls_per_minute: int = 12
     triage_cooldown_seconds: int = 30
     triage_recent_messages: int = 20
+    # Daily life rhythm. Generated once per local day, then injected as a
+    # stable block. Uses the triage endpoint/key when rhythm-specific values
+    # are empty; falls back to a local timeline if no key is configured.
+    rhythm_enabled: bool = True
+    rhythm_timezone: str = "Asia/Taipei"
+    rhythm_days_to_keep: int = 7
+    rhythm_drama_percent: int = 20
+    rhythm_base_url: str = ""
+    rhythm_api_key: str = ""
+    rhythm_model: str = ""
+    rhythm_timeout_seconds: float = 20.0
+    rhythm_max_tokens: int = 800
+    rhythm_temperature: float = 0.9
+    rhythm_disable_thinking: bool = True
     line_enable_bashkit: bool = False  # Opt-in sandboxed bashkit tool for LINE
     line_bashkit_dms_only: bool = True  # Refuse bashkit in groups/rooms/Squares
     line_bashkit_rate_limit: int = 10  # Max bashkit calls per user per minute
@@ -84,6 +98,18 @@ class Settings(BaseSettings):
         if not self.line_allowed_tools.strip():
             return None
         return [t.strip() for t in self.line_allowed_tools.split(",") if t.strip()]
+
+    @property
+    def rhythm_effective_api_key(self) -> str:
+        return self.rhythm_api_key or self.triage_api_key
+
+    @property
+    def rhythm_effective_base_url(self) -> str:
+        return self.rhythm_base_url or self.triage_base_url
+
+    @property
+    def rhythm_effective_model(self) -> str:
+        return self.rhythm_model or self.triage_model
 
 
 settings = Settings()  # type: ignore[call-arg]
