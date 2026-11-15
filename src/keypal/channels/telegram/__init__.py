@@ -1,12 +1,14 @@
 from keypal.channels.telegram.prompt import GIT_PROMPT_ADDON, TELEGRAM_SYSTEM_PROMPT, load_output_style
 from keypal.config import settings
 from keypal.services.factory import create_chat_service
+from keypal.tools.message_tools import SEND_MESSAGE_PROMPT_ADDON
 from keypal.tools.schedule_tools import SCHEDULE_PROMPT_ADDON
 
 _prompt = TELEGRAM_SYSTEM_PROMPT
 if settings.enable_git:
     _prompt += GIT_PROMPT_ADDON
 _prompt += SCHEDULE_PROMPT_ADDON
+_prompt += SEND_MESSAGE_PROMPT_ADDON
 
 _style = load_output_style()
 if _style:

@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from keypal.services.outbox import ScheduledItem, get_outbox
+from keypal.tools.context import active_channel_ctx, line_metadata
 
 logger = logging.getLogger(__name__)
 
@@ -57,19 +58,6 @@ def _ok(text: str) -> dict[str, Any]:
     return {"content": [{"type": "text", "text": text}]}
 
 
-def _current_ctx():
-    from keypal.tools.context import NoChannelContextError, current
-    from keypal.tools.server import active_ctx
-
-    ctx = active_ctx()
-    if ctx is not None:
-        return ctx
-    try:
-        return current()
-    except NoChannelContextError:
-        return None
-
-
 def _parse_when(value: Any) -> datetime:
     if not isinstance(value, str) or not value.strip():
         raise ValueError("when must be an ISO 8601 timestamp with a timezone")
@@ -100,35 +88,8 @@ def _parse_payload(value: Any, field: str) -> str:
     return value
 
 
-def _metadata_for(ctx) -> dict[str, Any]:
-    if ctx.channel != "line":
-        return {}
-    raw = ctx.raw
-    is_square = getattr(raw, "square_chat_mid", None) is not None
-    to_type = int(getattr(raw, "to_type", 0) or 0)
-    if is_square:
-        session_mid = str(raw.square_chat_mid)
-        to_mid = session_mid
-        thread_mid = str(getattr(raw, "thread_mid", "") or "")
-    elif to_type in (1, 2):
-        session_mid = str(raw.to_mid)
-        to_mid = session_mid
-        thread_mid = ""
-    else:
-        session_mid = str(raw.from_mid)
-        to_mid = session_mid
-        thread_mid = ""
-    return {
-        "is_square": is_square,
-        "to_type": to_type,
-        "to_mid": to_mid,
-        "session_mid": session_mid,
-        "thread_mid": thread_mid,
-    }
-
-
 async def _add_item(kind: str, payload: str, args: dict[str, Any]) -> dict[str, Any]:
-    ctx = _current_ctx()
+    ctx = active_channel_ctx()
     if ctx is None:
         return _error("Scheduling is only available while handling a chat message.")
 
@@ -151,7 +112,7 @@ async def _add_item(kind: str, payload: str, args: dict[str, Any]) -> dict[str, 
         payload=payload,
         due_at=due,
         recurrence=recurrence,
-        metadata=_metadata_for(ctx),
+        metadata=line_metadata(ctx),
     )
     await outbox.add(item)
     return _ok(
@@ -185,7 +146,7 @@ async def schedule_prompt(args: dict[str, Any]) -> dict[str, Any]:
 
 
 async def list_schedules(args: dict[str, Any]) -> dict[str, Any]:
-    ctx = _current_ctx()
+    ctx = active_channel_ctx()
     if ctx is None:
         return _error("Scheduling is only available while handling a chat message.")
 
@@ -204,7 +165,7 @@ async def list_schedules(args: dict[str, Any]) -> dict[str, Any]:
 
 
 async def cancel_schedule(args: dict[str, Any]) -> dict[str, Any]:
-    ctx = _current_ctx()
+    ctx = active_channel_ctx()
     if ctx is None:
         return _error("Scheduling is only available while handling a chat message.")
 

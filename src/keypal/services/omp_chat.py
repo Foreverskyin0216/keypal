@@ -28,6 +28,7 @@ from keypal.tools.bashkit_tool import (
     BASHKIT_TOOL_NAME,
     run_bashkit,
 )
+from keypal.tools.message_tools import MESSAGE_TOOL_SPECS
 from keypal.tools.schedule_tools import SCHEDULE_TOOL_SPECS
 from keypal.tools.server import KEYPAL_LINE_TOOL_SPECS
 
@@ -166,6 +167,17 @@ class OmpChatService:
                 load_mode="essential",
             )
             for spec in SCHEDULE_TOOL_SPECS
+        )
+        host_tools.extend(
+            HostTool(
+                name=spec.name,
+                description=spec.description,
+                parameters=spec.json_schema,
+                handler=spec.handler,
+                label=spec.name,
+                load_mode="essential",
+            )
+            for spec in MESSAGE_TOOL_SPECS
         )
         # Host tools are registered after startup via set_host_tools and
         # enabled automatically; --tools only accepts built-in names.

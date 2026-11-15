@@ -9,6 +9,8 @@ from keypal.config import settings
 from keypal.services.base import ChatBackend
 from keypal.services.factory import create_chat_service
 from keypal.tools.bashkit_tool import BASHKIT_PROMPT_ADDON
+from keypal.tools.message_tools import MCP_TOOL_NAMES as MESSAGE_MCP_TOOL_NAMES
+from keypal.tools.message_tools import SEND_MESSAGE_PROMPT_ADDON
 from keypal.tools.schedule_tools import MCP_TOOL_NAMES, SCHEDULE_PROMPT_ADDON
 
 if TYPE_CHECKING:
@@ -37,6 +39,7 @@ def _line_prompt() -> str:
     if settings.line_enable_bashkit:
         prompt += BASHKIT_PROMPT_ADDON
     prompt += SCHEDULE_PROMPT_ADDON
+    prompt += SEND_MESSAGE_PROMPT_ADDON
     return prompt
 
 
@@ -44,7 +47,7 @@ def _line_allowed_tools() -> list[str] | None:
     tools = settings.line_allowed_tool_list
     if tools is None:
         return None
-    tools = [*tools, *MCP_TOOL_NAMES]
+    tools = [*tools, *MCP_TOOL_NAMES, *MESSAGE_MCP_TOOL_NAMES]
     if settings.line_enable_bashkit:
         tools = [*tools, "mcp__keypal_line__bashkit"]
     return tools

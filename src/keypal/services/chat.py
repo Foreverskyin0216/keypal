@@ -212,9 +212,11 @@ class ChatService:
 
             mcp["keypal_line"] = build_keypal_mcp_server(include_bashkit=self._enable_bashkit)
 
+        from keypal.tools.message_tools import build_message_mcp_server
         from keypal.tools.schedule_tools import build_schedule_mcp_server
 
         mcp["keypal_schedule"] = build_schedule_mcp_server()
+        mcp["keypal_message"] = build_message_mcp_server()
         options = ClaudeAgentOptions(
             system_prompt=self._system_prompt,
             model=self._model,

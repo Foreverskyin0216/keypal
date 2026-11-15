@@ -139,7 +139,7 @@ async def _chat_handler(
     async with reply_lock:
         set_active_ctx(ctx)
         try:
-            return await chat_service.reply(
+            response = await chat_service.reply(
                 user_id,
                 message,
                 on_draft=on_draft,
@@ -148,6 +148,9 @@ async def _chat_handler(
             )
         finally:
             set_active_ctx(None)
+    if ctx.sent_messages > 0:
+        return ""
+    return response
 
 
 message_queue = MessageQueue(handler=_chat_handler)
@@ -217,7 +220,8 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             on_file=on_file,
             on_keepalive=on_keepalive,
         )
-        await update.message.reply_text(_truncate(response))
+        if response:
+            await update.message.reply_text(_truncate(response))
     except Exception:
         logger.exception("Failed to process message for user %d", user_id)
         await update.message.reply_text("Sorry, something went wrong. Please try again.")
@@ -264,7 +268,8 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             on_file=on_file,
             on_keepalive=on_keepalive,
         )
-        await update.message.reply_text(_truncate(response))
+        if response:
+            await update.message.reply_text(_truncate(response))
     except Exception:
         logger.exception("Failed to process photo for user %d", user_id)
         await update.message.reply_text("Sorry, I couldn't process your image.")
@@ -312,7 +317,8 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             on_file=on_file,
             on_keepalive=on_keepalive,
         )
-        await update.message.reply_text(_truncate(response))
+        if response:
+            await update.message.reply_text(_truncate(response))
     except Exception:
         logger.exception("Failed to process document for user %d", user_id)
         await update.message.reply_text("Sorry, I couldn't process your file.")

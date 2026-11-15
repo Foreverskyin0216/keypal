@@ -33,6 +33,7 @@ class ChannelContext:
     user_id: str
     reply_to_message_id: int | str | None = None
     raw: Any = None  # Original Update / TalkMessage; adapter casts as needed
+    sent_messages: int = 0  # Immediate messages sent by tools during this turn
 
 
 _current: ContextVar[ChannelContext | None] = ContextVar("keypal_channel_ctx", default=None)
@@ -48,6 +49,60 @@ def current() -> ChannelContext:
     if ctx is None:
         raise NoChannelContextError("No channel context is bound; tool was called outside a handler scope.")
     return ctx
+
+
+def active_channel_ctx() -> ChannelContext | None:
+    """Return the live turn context, preferring the module-level holder.
+
+    The holder exists because SDK tool dispatch tasks do not inherit the
+    ContextVar. It is cleared at the end of each turn.
+    """
+    from keypal.tools.server import active_ctx
+
+    ctx = active_ctx()
+    if ctx is not None:
+        return ctx
+    try:
+        return current()
+    except NoChannelContextError:
+        return None
+
+
+def line_metadata(ctx: ChannelContext) -> dict[str, Any]:
+    """Routing metadata a proactive LINE send needs."""
+    if ctx.channel != "line":
+        return {}
+    raw = ctx.raw
+    if raw is None:
+        return {
+            "is_square": False,
+            "to_type": 0,
+            "to_mid": ctx.chat_id,
+            "session_mid": ctx.chat_id,
+            "thread_mid": "",
+        }
+
+    is_square = getattr(raw, "square_chat_mid", None) is not None
+    to_type = int(getattr(raw, "to_type", 0) or 0)
+    if is_square:
+        session_mid = str(raw.square_chat_mid)
+        to_mid = session_mid
+        thread_mid = str(getattr(raw, "thread_mid", "") or "")
+    elif to_type in (1, 2):
+        session_mid = str(raw.to_mid)
+        to_mid = session_mid
+        thread_mid = ""
+    else:
+        session_mid = str(raw.from_mid)
+        to_mid = session_mid
+        thread_mid = ""
+    return {
+        "is_square": is_square,
+        "to_type": to_type,
+        "to_mid": to_mid,
+        "session_mid": session_mid,
+        "thread_mid": thread_mid,
+    }
 
 
 @contextmanager

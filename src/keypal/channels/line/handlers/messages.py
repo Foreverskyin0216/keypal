@@ -84,9 +84,12 @@ async def _handler(
         set_active_ctx(channel_ctx)
         try:
             with bind(channel_ctx):  # kept for direct-bind unit tests + adapters
-                return await service.reply(user_id, message, attachments=attachments)
+                response = await service.reply(user_id, message, attachments=attachments)
         finally:
             set_active_ctx(None)
+    if channel_ctx.sent_messages > 0:
+        return ""
+    return response
 
 
 message_queue = MessageQueue(handler=_handler)
