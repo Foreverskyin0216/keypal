@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from typing import Any, Protocol
 
 # Minimum interval between streaming draft updates (seconds).
 DRAFT_UPDATE_INTERVAL = 0.4
+
+# Type aliases for streaming callbacks.
+DraftCallback = Callable[[str], Coroutine[Any, Any, None]]
+StatusCallback = Callable[[str], Coroutine[Any, Any, None]]
+FileCallback = Callable[[str], Coroutine[Any, Any, None]]  # called with file path
+KeepAliveCallback = Callable[[], Coroutine[Any, Any, None]]  # periodic typing indicator
 
 
 @dataclass

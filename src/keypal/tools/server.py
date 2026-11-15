@@ -86,6 +86,11 @@ def set_active_ctx(ctx: ChannelContext | None) -> None:
     _ACTIVE_CTX = ctx
 
 
+def active_ctx() -> ChannelContext | None:
+    """Return the live context holder, or None when no turn is active."""
+    return _ACTIVE_CTX
+
+
 # --- Common helpers ----------------------------------------------------
 
 

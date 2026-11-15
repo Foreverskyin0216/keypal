@@ -2,7 +2,7 @@ import contextlib
 import logging
 import time
 import uuid
-from collections.abc import AsyncIterator, Callable, Coroutine
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +17,14 @@ from claude_agent_sdk import (
 from claude_agent_sdk.types import HookMatcher, SyncHookJSONOutput
 
 from keypal.config import settings
-from keypal.services.base import DRAFT_UPDATE_INTERVAL, UsageStats
+from keypal.services.base import (
+    DRAFT_UPDATE_INTERVAL,
+    DraftCallback,
+    FileCallback,
+    KeepAliveCallback,
+    StatusCallback,
+    UsageStats,
+)
 from keypal.services.safety import (
     APPROVAL_TIMEOUT,
     _audit_log,
@@ -36,13 +43,6 @@ NATIVE_MCP = PROJECT_DIR / ".mcp.json"  # Claude Code native (.mcp.json in proje
 LEGACY_MCP = KEYPAL_DIR / "mcp.json"  # Legacy custom registry
 
 DEFAULT_SYSTEM_PROMPT = "You are a helpful AI assistant."
-
-# Type aliases for callbacks
-DraftCallback = Callable[[str], Coroutine[Any, Any, None]]
-StatusCallback = Callable[[str], Coroutine[Any, Any, None]]
-FileCallback = Callable[[str], Coroutine[Any, Any, None]]  # called with file path
-KeepAliveCallback = Callable[[], Coroutine[Any, Any, None]]  # periodic typing indicator
-
 
 # Backwards-compatible alias; the implementation lives in services.status.
 _tool_status = tool_status
@@ -211,6 +211,10 @@ class ChatService:
             from keypal.tools.server import build_keypal_mcp_server
 
             mcp["keypal_line"] = build_keypal_mcp_server(include_bashkit=self._enable_bashkit)
+
+        from keypal.tools.schedule_tools import build_schedule_mcp_server
+
+        mcp["keypal_schedule"] = build_schedule_mcp_server()
         options = ClaudeAgentOptions(
             system_prompt=self._system_prompt,
             model=self._model,

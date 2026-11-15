@@ -151,13 +151,19 @@ def test_line_host_tools_registered() -> None:
         enable_keypal_line_tools=True,
     )
     names = {tool.name for tool in service._host_tools}
-    assert names == {
+    assert {
         "react_to_message",
         "send_sticker",
         "send_image_url",
         "list_chat_members",
         "open_thread_on_message",
-    }
+    } <= names
+    assert {
+        "schedule_message",
+        "schedule_prompt",
+        "list_schedules",
+        "cancel_schedule",
+    } <= names
     assert service._allowed_tools is not None
     assert "web_search" in service._allowed_tools
     # Host tools are registered via set_host_tools, not --tools.
