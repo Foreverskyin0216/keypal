@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import random
 from pathlib import Path
@@ -6,8 +7,10 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import Application, ContextTypes, MessageHandler, filters
 
 from keypal.channels.telegram import chat_service
-from keypal.services.chat import DraftCallback, FileCallback, KeepAliveCallback, danger_gate
+from keypal.services.base import DraftCallback, FileCallback, KeepAliveCallback
+from keypal.services.outbox import ScheduledItem
 from keypal.services.queue import MessageQueue
+from keypal.services.safety import danger_gate
 
 logger = logging.getLogger(__name__)
 
@@ -112,24 +115,74 @@ def _make_file_callback(bot: object, chat_id: int) -> FileCallback:
     return on_file
 
 
+reply_lock = asyncio.Lock()
+
+
 async def _chat_handler(
     user_id: int,
     message: str,
+    chat_id: int | None = None,
     on_draft: DraftCallback | None = None,
     on_file: FileCallback | None = None,
     on_keepalive: KeepAliveCallback | None = None,
 ) -> str:
     """Queue-compatible handler that forwards to ChatService."""
-    return await chat_service.reply(
-        user_id,
-        message,
-        on_draft=on_draft,
-        on_file=on_file,
-        on_keepalive=on_keepalive,
+    from keypal.tools.context import ChannelContext
+    from keypal.tools.server import set_active_ctx
+
+    ctx = ChannelContext(
+        channel="telegram",
+        chat_id=str(chat_id if chat_id is not None else user_id),
+        user_id=str(user_id),
+        raw=None,
     )
+    async with reply_lock:
+        set_active_ctx(ctx)
+        try:
+            return await chat_service.reply(
+                user_id,
+                message,
+                on_draft=on_draft,
+                on_file=on_file,
+                on_keepalive=on_keepalive,
+            )
+        finally:
+            set_active_ctx(None)
 
 
 message_queue = MessageQueue(handler=_chat_handler)
+
+
+async def run_scheduled_prompt(item: ScheduledItem) -> str:
+    """Run an agent turn for a scheduled prompt and return its text."""
+    from keypal.channels.telegram import get_bot
+    from keypal.channels.telegram.sender import TelegramSender
+
+    bot = get_bot()
+    if bot is None:
+        raise RuntimeError("Telegram bot is not initialized")
+
+    user_id = int(item.user_id)
+    chat_id = int(item.chat_id)
+    sender = TelegramSender(bot)
+
+    async def on_keepalive() -> None:
+        await bot.send_chat_action(chat_id=chat_id, action="typing")
+
+    async def on_file(path: str) -> None:
+        await sender.send_file(str(chat_id), path, item.metadata)
+
+    danger_gate.set_sender(user_id, _make_approval_sender(bot, chat_id))
+    try:
+        return await message_queue.enqueue(
+            user_id,
+            item.payload,
+            chat_id=chat_id,
+            on_file=on_file,
+            on_keepalive=on_keepalive,
+        )
+    finally:
+        danger_gate.clear_sender(user_id)
 
 
 async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -159,6 +212,7 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         response = await message_queue.enqueue(
             user_id,
             text,
+            chat_id=chat_id,
             on_draft=on_draft,
             on_file=on_file,
             on_keepalive=on_keepalive,
@@ -205,6 +259,7 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         response = await message_queue.enqueue(
             user_id,
             message,
+            chat_id=chat_id,
             on_draft=on_draft,
             on_file=on_file,
             on_keepalive=on_keepalive,
@@ -252,6 +307,7 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         response = await message_queue.enqueue(
             user_id,
             message,
+            chat_id=chat_id,
             on_draft=on_draft,
             on_file=on_file,
             on_keepalive=on_keepalive,

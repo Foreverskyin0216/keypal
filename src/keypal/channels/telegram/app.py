@@ -51,6 +51,9 @@ async def post_init(application: Application) -> None:  # type: ignore[type-arg]
 
 
 def create_telegram_app() -> Application:  # type: ignore[type-arg]
+    from keypal.channels.telegram import set_bot
+
     application = Application.builder().token(settings.tg_bot_token).post_init(post_init).build()
+    set_bot(application.bot)
     register_handlers(application)
     return application

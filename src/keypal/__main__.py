@@ -16,6 +16,7 @@ async def _run_all(channels: list[str]) -> None:
 
     tg_app = None
     line_task = None
+    scheduler = None
 
     try:
         if "telegram" in channels:
@@ -33,9 +34,34 @@ async def _run_all(channels: list[str]) -> None:
             line_task = asyncio.create_task(run_line_channel())
             logger.info("LINE channel started.")
 
+        from keypal.services.outbox import get_outbox
+        from keypal.services.scheduler import Scheduler
+
+        scheduler = Scheduler(get_outbox())
+
+        if tg_app is not None:
+            from keypal.channels.telegram.handlers.messages import run_scheduled_prompt as tg_run_scheduled_prompt
+            from keypal.channels.telegram.sender import TelegramSender
+
+            scheduler.register_sender("telegram", TelegramSender(tg_app.bot))
+            scheduler.register_runner("telegram", tg_run_scheduled_prompt)
+
+        if line_task is not None:
+            from keypal.channels.line.handlers.messages import run_scheduled_prompt as line_run_scheduled_prompt
+            from keypal.channels.line.sender import LineSender
+
+            scheduler.register_sender("line", LineSender())
+            scheduler.register_runner("line", line_run_scheduled_prompt)
+
+        await scheduler.start()
+        logger.info("Scheduler started.")
+
         await stop_event.wait()
 
     finally:
+        if scheduler is not None:
+            await scheduler.stop()
+
         if line_task is not None:
             line_task.cancel()
             try:

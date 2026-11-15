@@ -17,6 +17,7 @@ from keypal.channels.line.inbound_cache import (
 )
 from keypal.channels.line.trigger import record_bot_message, should_trigger
 from keypal.config import settings
+from keypal.services.outbox import ScheduledItem
 from keypal.services.queue import MessageQueue
 from keypal.tools.context import ChannelContext, bind
 
@@ -89,6 +90,25 @@ async def _handler(
 
 
 message_queue = MessageQueue(handler=_handler)
+
+
+async def run_scheduled_prompt(item: ScheduledItem) -> str:
+    """Run an agent turn for a scheduled prompt in this LINE chat."""
+    from keypal.channels.line.proactive import ProactiveLineEvent
+
+    event = ProactiveLineEvent.from_metadata(item.metadata, item.user_id)
+    ctx = ChannelContext(
+        channel="line",
+        chat_id=item.chat_id,
+        user_id=item.user_id,
+        reply_to_message_id=None,
+        raw=event,
+    )
+    return await message_queue.enqueue(
+        event.queue_user_id(),
+        item.payload,
+        channel_ctx=ctx,
+    )
 
 
 def _authorized(from_mid: str) -> bool:
