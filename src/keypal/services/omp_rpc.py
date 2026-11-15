@@ -52,6 +52,7 @@ class OmpRpcClient:
         cwd: str | Path | None = None,
         tools: Sequence[str] | None = None,
         approval_mode: str = "yolo",
+        no_session: bool = True,
         extra_args: Sequence[str] = (),
     ) -> None:
         self._executable = executable
@@ -61,6 +62,7 @@ class OmpRpcClient:
         self._cwd = Path(cwd) if cwd is not None else None
         self._tools = tuple(tools) if tools is not None else None
         self._approval_mode = approval_mode
+        self._no_session = no_session
         self._extra_args = tuple(extra_args)
 
         self._proc: asyncio.subprocess.Process | None = None
@@ -93,6 +95,8 @@ class OmpRpcClient:
                 cmd += ["--no-tools"]
         if self._approval_mode:
             cmd += ["--approval-mode", self._approval_mode]
+        if self._no_session:
+            cmd.append("--no-session")
         cmd += list(self._extra_args)
         return cmd
 

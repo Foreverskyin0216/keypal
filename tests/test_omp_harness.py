@@ -125,7 +125,7 @@ def test_encode_images_returns_none_without_attachments() -> None:
 
 @pytest.mark.skipif(shutil.which("omp") is None, reason="omp is not installed")
 async def test_omp_rpc_handshake() -> None:
-    client = OmpRpcClient(extra_args=["--no-session", "--no-tools"])
+    client = OmpRpcClient(extra_args=["--no-tools"])
     await client.start()
     try:
         assert client._ready.is_set()
