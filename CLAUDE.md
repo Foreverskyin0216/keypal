@@ -116,6 +116,12 @@ make setup          # Installs deps, Claude Code CLI, runs pre-flight checks
 cp .env.example .env  # Fill in tokens
 ```
 
+To enable the LINE channel, install the `line` extras (pulls in pycryptodome / pynacl / httpx for the bundled `linepy` module):
+
+```bash
+uv sync --extra line
+```
+
 ### Running
 
 ```bash
@@ -140,6 +146,14 @@ make lint
 | `CLAUDE_MODEL` | No | `sonnet` | Claude model to use |
 | `ALLOWED_TG_USERS` | No | — | Comma-separated Telegram user IDs (empty = allow all). First ID used for notifications. |
 | `LOG_LEVEL` | No | `INFO` | Logging level |
+| `ENABLE_LINE` | No | `false` | Start the LINE channel alongside Telegram |
+| `ENABLE_LINE_SQUARE` | No | `false` | Also listen to Square (OpenChat) events |
+| `LINE_EMAIL` | If `ENABLE_LINE` | — | LINE account email |
+| `LINE_PASSWORD` | If `ENABLE_LINE` | — | LINE account password |
+| `LINE_BOT_NAME` | No | `香草` | Persona name used in the LINE system prompt |
+| `ALLOWED_LINE_USERS` | No | — | Comma-separated LINE MIDs (empty = allow all, with warning) |
+| `LINE_CLAUDE_MODEL` | No | — | Override model for LINE (empty = use `CLAUDE_MODEL`) |
+| `LINE_ALLOWED_TOOLS` | No | `WebSearch,WebFetch` | Comma-separated tool allowlist for LINE. Default locks the channel to safe tools (no Bash/Read/Write) since LINE groups expose the bot to non-owner users. Set to empty string to lift the restriction. |
 
 ## Conventions
 

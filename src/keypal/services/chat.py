@@ -3,7 +3,8 @@ import contextlib
 import logging
 import re
 import time
-from collections.abc import Callable, Coroutine
+import uuid
+from collections.abc import AsyncIterator, Callable, Coroutine
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -212,6 +213,47 @@ def _tool_status(tool_name: str, tool_input_json: str = "") -> str:
     return f"{label} ... {hint}" if hint else f"{label} ..."
 
 
+def _build_prompt(
+    message: str,
+    attachments: list[tuple[bytes, str]] | None,
+    session_id: str,
+) -> str | AsyncIterator[dict[str, Any]]:
+    """Build the prompt argument for ClaudeSDKClient.query().
+
+    With no attachments, return the plain string (SDK wraps it itself).
+    With attachments, build a multimodal content array and yield it from a
+    one-shot async generator — `query()` accepts AsyncIterable[dict].
+    """
+    if not attachments:
+        return message
+
+    import base64 as _b64
+
+    content: list[dict[str, Any]] = [{"type": "text", "text": message}]
+    for data, mime in attachments:
+        content.append(
+            {
+                "type": "image",
+                "source": {
+                    "type": "base64",
+                    "media_type": mime,
+                    "data": _b64.b64encode(data).decode("ascii"),
+                },
+            }
+        )
+    payload = {
+        "type": "user",
+        "message": {"role": "user", "content": content},
+        "parent_tool_use_id": None,
+        "session_id": session_id,
+    }
+
+    async def _gen() -> AsyncIterator[dict[str, Any]]:
+        yield payload
+
+    return _gen()
+
+
 class ChatService:
     """Chat service powered by Claude Agent SDK with streaming support.
 
@@ -220,13 +262,25 @@ class ChatService:
     """
 
     def __init__(
-        self, system_prompt: str = DEFAULT_SYSTEM_PROMPT, session_prefix: str = "default", model: str = ""
+        self,
+        system_prompt: str = DEFAULT_SYSTEM_PROMPT,
+        session_prefix: str = "default",
+        model: str = "",
+        allowed_tools: list[str] | None = None,
+        enable_keypal_line_tools: bool = False,
     ) -> None:
         self._system_prompt = system_prompt
         self._session_prefix = session_prefix
         self._model = model or settings.claude_model
+        # When None, the SDK applies its default tool inventory. When a list,
+        # ONLY those tool names are permitted — used by the LINE channel to
+        # constrain group-facing usage to safe tools (search etc.).
+        self._allowed_tools = allowed_tools
+        # Register the in-proc keypal_line MCP server (currently exposes the
+        # react_to_message tool). Off by default so Telegram doesn't see it.
+        self._enable_keypal_line_tools = enable_keypal_line_tools
         self._client: ClaudeSDKClient | None = None
-        self._session_epochs: dict[int, int] = {}  # user_id -> epoch counter
+        self._session_ids: dict[int, str] = {}  # user_id -> UUID session id
         self._usage: dict[int, UsageStats] = {}  # user_id -> usage stats
 
     @staticmethod
@@ -267,13 +321,10 @@ class ChatService:
         return servers
 
     def _extract_user_id(self, session_id: str) -> int | None:
-        """Extract user_id from session_id format: {prefix}-{user_id}-{epoch}."""
-        parts = session_id.rsplit("-", 2)
-        if len(parts) >= 3:
-            try:
-                return int(parts[-2])
-            except ValueError:
-                pass
+        """Extract user_id from session_id (UUID) by reverse-lookup."""
+        for uid, sid in self._session_ids.items():
+            if sid == session_id:
+                return uid
         return None
 
     async def _pre_tool_hook(
@@ -320,6 +371,10 @@ class ChatService:
 
     def _create_client(self) -> ClaudeSDKClient:
         mcp = self._load_mcp_servers()
+        if self._enable_keypal_line_tools:
+            from keypal.tools.server import build_keypal_mcp_server
+
+            mcp["keypal_line"] = build_keypal_mcp_server()
         options = ClaudeAgentOptions(
             system_prompt=self._system_prompt,
             model=self._model,
@@ -337,6 +392,7 @@ class ChatService:
                 ]
             },
             **({"mcp_servers": mcp} if mcp else {}),
+            **({"allowed_tools": self._allowed_tools} if self._allowed_tools is not None else {}),
         )
         return ClaudeSDKClient(options=options)
 
@@ -362,6 +418,7 @@ class ChatService:
         on_status: StatusCallback | None = None,
         on_file: FileCallback | None = None,
         on_keepalive: KeepAliveCallback | None = None,
+        attachments: list[tuple[bytes, str]] | None = None,
     ) -> str:
         """Send a message and return Claude's text response.
 
@@ -371,6 +428,9 @@ class ChatService:
             on_draft: Optional async callback for streaming text drafts.
             on_status: Optional async callback for tool status messages.
             on_file: Optional async callback when Claude writes a file the user should receive.
+            attachments: Optional list of (bytes, mime_type) image attachments to
+                send alongside the text. When present, the request goes through
+                the SDK's structured-input path with multimodal content blocks.
         """
         try:
             client = await self._ensure_client()
@@ -378,15 +438,18 @@ class ChatService:
             logger.warning("Client connection failed, reconnecting...")
             client = await self._reconnect()
 
-        epoch = self._session_epochs.get(user_id, 0)
-        session_id = f"{self._session_prefix}-{user_id}-{epoch}"
+        if user_id not in self._session_ids:
+            self._session_ids[user_id] = str(uuid.uuid4())
+        session_id = self._session_ids[user_id]
 
+        prompt = _build_prompt(message, attachments, session_id)
         try:
-            await client.query(message, session_id=session_id)
+            await client.query(prompt, session_id=session_id)
         except Exception:
             logger.warning("Query failed, reconnecting and retrying...")
             client = await self._reconnect()
-            await client.query(message, session_id=session_id)
+            prompt = _build_prompt(message, attachments, session_id)
+            await client.query(prompt, session_id=session_id)
 
         accumulated = ""
         last_draft_time = 0.0
@@ -498,10 +561,13 @@ class ChatService:
         return self._usage.get(user_id, UsageStats())
 
     async def reset_session(self, user_id: int) -> None:
-        """Reset a user's session — new epoch + reconnect client."""
-        self._session_epochs[user_id] = self._session_epochs.get(user_id, 0) + 1
-        # Reconnect to ensure clean state
-        await self._reconnect()
+        """Reset a user's session by assigning a new UUID.
+
+        The new UUID produces a fresh session_id on the next query(),
+        giving this user a clean conversation without destroying other
+        users' sessions.
+        """
+        self._session_ids[user_id] = str(uuid.uuid4())
 
     async def shutdown(self) -> None:
         if self._client is not None:

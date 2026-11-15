@@ -13,6 +13,16 @@ dependencies = [
     "claude-agent-sdk>=0.1.50",
 ]
 
+[project.optional-dependencies]
+# Required when ENABLE_LINE=true. linepy uses pycryptodome for RSA/AES,
+# pynacl for X25519 E2EE, and httpx for the Thrift HTTP client.
+# Install with: uv sync --extra line
+line = [
+    "pycryptodome>=3.20",
+    "pynacl>=1.5",
+    "httpx>=0.27",
+]
+
 [project.scripts]
 keypal = "keypal.__main__:main"
 
@@ -46,6 +56,23 @@ select = [
     "SIM",  # flake8-simplify
     "ASYNC",# flake8-async
 ]
+
+[tool.ruff.lint.per-file-ignores]
+# Bundled LINE protocol client: Thrift field IDs are intentionally UPPER_CASE
+# to mirror the wire protocol, and exception names follow the LINE SDK.
+"src/linepy/**" = [
+    "ASYNC109",
+    "B904",
+    "N806",
+    "N818",
+    "SIM102",
+    "SIM103",
+    "SIM105",
+    "SIM108",
+    "UP038",
+]
+# Persona prompt is prose; wrapping lines would alter the text.
+"src/keypal/channels/line/prompt.py" = ["E501"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["keypal"]

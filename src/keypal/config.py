@@ -7,15 +7,49 @@ class Settings(BaseSettings):
     tg_bot_token: str
     claude_model: str = "sonnet"  # Default model for all channels
     tg_claude_model: str = ""  # Override model for Telegram (empty = use default)
+    line_claude_model: str = ""  # Model for LINE text turns (empty = sonnet, the per-channel default)
+    line_image_claude_model: str = ""  # Model for LINE turns with image attachments (empty = sonnet)
     allowed_tg_users: str = ""  # Comma-separated Telegram user IDs, empty = allow all
     enable_git: bool = False  # Enable /git command and auto-commit
     log_level: str = "INFO"
+    public_domain: str = ""
+    enable_line: bool = False
+    enable_line_square: bool = False  # Listen to Square (OpenChat) events too
+    line_email: str = ""
+    line_password: str = ""
+    line_bot_name: str = "香草"  # Persona name used in the LINE system prompt
+    allowed_line_users: str = ""  # Comma-separated LINE MIDs, empty = allow all
+    # Comma-separated tool names the LINE channel is permitted to use.
+    # Default locks the channel to web search / fetch only — group members are
+    # not the bot owner, so granting Bash/Read/Write etc. would expose the host.
+    # Set to empty string to disable the allowlist (full SDK default toolset).
+    line_allowed_tools: str = (
+        "WebSearch,WebFetch,"
+        "mcp__keypal_line__react_to_message,"
+        "mcp__keypal_line__send_sticker,"
+        "mcp__keypal_line__send_image_url,"
+        "mcp__keypal_line__list_chat_members,"
+        "mcp__keypal_line__open_thread_on_message"
+    )
 
     @property
     def allowed_tg_user_ids(self) -> set[int]:
         if not self.allowed_tg_users.strip():
             return set()
         return {int(uid.strip()) for uid in self.allowed_tg_users.split(",") if uid.strip()}
+
+    @property
+    def allowed_line_user_mids(self) -> set[str]:
+        if not self.allowed_line_users.strip():
+            return set()
+        return {mid.strip() for mid in self.allowed_line_users.split(",") if mid.strip()}
+
+    @property
+    def line_allowed_tool_list(self) -> list[str] | None:
+        """Return the LINE tool allowlist, or None when no restriction is configured."""
+        if not self.line_allowed_tools.strip():
+            return None
+        return [t.strip() for t in self.line_allowed_tools.split(",") if t.strip()]
 
 
 settings = Settings()  # type: ignore[call-arg]

@@ -1,30 +1,77 @@
 import argparse
+import asyncio
 import logging
+import signal
 
 from keypal.config import settings
+
+
+async def _run_all(channels: list[str]) -> None:
+    logger = logging.getLogger(__name__)
+    stop_event = asyncio.Event()
+
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        loop.add_signal_handler(sig, stop_event.set)
+
+    tg_app = None
+    line_task = None
+
+    try:
+        if "telegram" in channels:
+            from keypal.channels.telegram.app import create_telegram_app
+
+            tg_app = create_telegram_app()
+            await tg_app.initialize()
+            await tg_app.start()
+            await tg_app.updater.start_polling(drop_pending_updates=True)
+            logger.info("Telegram channel started.")
+
+        if "line" in channels:
+            from keypal.channels.line.app import run_line_channel
+
+            line_task = asyncio.create_task(run_line_channel())
+            logger.info("LINE channel started.")
+
+        await stop_event.wait()
+
+    finally:
+        if line_task is not None:
+            line_task.cancel()
+            try:
+                await line_task
+            except (asyncio.CancelledError, Exception) as exc:
+                if not isinstance(exc, asyncio.CancelledError):
+                    logger.error("LINE channel stopped with error: %s", exc)
+
+        if tg_app is not None:
+            await tg_app.updater.stop()
+            await tg_app.stop()
+            await tg_app.shutdown()
+
+        logger.info("All channels stopped.")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Keypal — your AI confidant")
     parser.add_argument(
         "--channel",
-        choices=["telegram", "all"],
+        choices=["telegram", "line", "all"],
         default="all",
         help="Which channel to run (default: all)",
     )
     args = parser.parse_args()
 
     logging.basicConfig(level=settings.log_level, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
-    logger = logging.getLogger(__name__)
 
-    channels = [args.channel] if args.channel != "all" else ["telegram"]
+    if args.channel == "all":
+        channels = ["telegram"]
+        if settings.enable_line:
+            channels.append("line")
+    else:
+        channels = [args.channel]
 
-    if "telegram" in channels:
-        from keypal.channels.telegram.app import create_telegram_app
-
-        application = create_telegram_app()
-        logger.info("Starting Keypal Telegram bot in polling mode...")
-        application.run_polling(drop_pending_updates=True)
+    asyncio.run(_run_all(channels))
 
 
 if __name__ == "__main__":

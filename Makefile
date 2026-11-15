@@ -27,7 +27,11 @@ help:
 
 ## setup: Install dependencies, Claude Code CLI, and run pre-flight checks
 setup:
-	uv sync
+	@# `--extra line` keeps the LINE channel deps (pycryptodome/pynacl/httpx)
+	@# resident even when ENABLE_LINE=false; without it, every setup run wipes
+	@# them and the LINE listener crashes on next start with "No module named
+	@# 'Crypto'". Cost is ~3MB of unused packages when LINE is off — negligible.
+	uv sync --extra line
 	uv run pre-commit install
 	@command -v claude >/dev/null 2>&1 || curl -fsSL https://claude.ai/install.sh | bash
 	@mkdir -p $(LOG_DIR) $(PID_DIR)

@@ -1,0 +1,563 @@
+"""In-proc MCP server exposing keypal-specific tools to Claude.
+
+Tools currently live here for the LINE channel. Each one reads the bound
+`ChannelContext` to discover which chat to act on; handlers must
+`with bind(ctx)` around the ChatService call for this to work, because
+tool dispatch happens inside the SDK's receive_response loop running in
+the same task.
+
+The tools published from this server:
+
+  - react_to_message: emoji reaction (LINE 1–6)
+  - send_sticker:     send a built-in LINE sticker
+  - send_image_url:   download an image URL and forward it
+  - list_chat_members: enumerate participants in the current chat
+
+All tools refuse if the bound channel isn't "line".
+"""
+
+from __future__ import annotations
+
+import json as _json
+import logging
+
+from claude_agent_sdk import create_sdk_mcp_server, tool
+
+from keypal.tools.context import ChannelContext, NoChannelContextError, current
+
+logger = logging.getLogger(__name__)
+
+# --- Active context holder ----------------------------------------------------
+#
+# ContextVar bind() doesn't propagate into the SDK's MCP-dispatch task: the
+# SDK's task group is started during connect() and its child tasks inherit
+# whatever bind was active at THAT moment, not at tool-call time. Result: every
+# tool call read the same first-ever-bound context, so e.g. send_sticker sent
+# every reply to the Square that hosted the bot's very first turn.
+#
+# Fix: chat_service writes the live ChannelContext into _ACTIVE_CTX before
+# each query() and clears it after. _ACTIVE_CTX is module-level state, visible
+# from any task. A module-level lock (held by chat_service across query +
+# receive_response) prevents two concurrent replies from racing the holder.
+# Tools read _ACTIVE_CTX first and fall back to the ContextVar so direct unit
+# tests (which use bind()) keep working.
+
+_ACTIVE_CTX: ChannelContext | None = None
+
+
+def set_active_ctx(ctx: ChannelContext | None) -> None:
+    """Set the chat context that subsequent tool calls should act on.
+
+    Called by ChatService.reply() right before client.query() and cleared in a
+    finally block.
+    """
+    global _ACTIVE_CTX
+    _ACTIVE_CTX = ctx
+
+
+# --- Common helpers ----------------------------------------------------
+
+
+def _error(message: str) -> dict:
+    return {"content": [{"type": "text", "text": message}], "is_error": True}
+
+
+def _ok(text: str) -> dict:
+    return {"content": [{"type": "text", "text": text}]}
+
+
+def _line_ctx() -> ChannelContext | dict:
+    """Return the active LINE ChannelContext or an error dict.
+
+    Prefer the explicit holder set by ChatService over the ContextVar bind:
+    bind() is task-local and doesn't reach the SDK's tool-dispatch task. The
+    bind path remains as a fallback so unit tests (which set up a bind around
+    a direct tool call) continue to work without spinning up a ChatService.
+    """
+    ctx = _ACTIVE_CTX
+    if ctx is None:
+        try:
+            ctx = current()
+        except NoChannelContextError:
+            return _error("This tool can only be called while handling a LINE message.")
+    if ctx.channel != "line":
+        return _error(f"LINE-only tool; current channel is {ctx.channel!r}.")
+    return ctx
+
+
+def _is_square(event: object) -> bool:
+    """SquareMessage exposes .square_chat_mid; TalkMessage doesn't."""
+    return hasattr(event, "square_chat_mid")
+
+
+def _talk_recipient(event: object) -> str:
+    """Resolve the `to` mid for outbound Talk sends.
+
+    Mirrors TalkMessage.reply()'s routing: groups/rooms reply to chat,
+    DMs reply to the other party (sender for inbound).
+    """
+    to_type = getattr(event, "to_type", 0)
+    if to_type in (1, 2):  # ROOM / GROUP
+        return event.to_mid
+    return event.to_mid if event.is_my_message else event.from_mid
+
+
+# --- Reaction --------------------------------------------------------
+
+_REACTION_NAMES = {
+    1: "love (heart)",
+    2: "like (thumbs up)",
+    3: "haha",
+    4: "wow",
+    5: "sad",
+    6: "angry",
+}
+
+
+@tool(
+    "react_to_message",
+    (
+        "React to a LINE message with an emoji. Default target is the message "
+        "that triggered this turn; pass message_id to react to a different "
+        "message — e.g. one shown in the [Recent messages] section of the "
+        "prompt. Call this tool multiple times in one turn to react to "
+        "several messages. Reaction types: 1=love (heart), 2=like (thumbs up), "
+        "3=haha, 4=wow, 5=sad, 6=angry. LINE-only."
+    ),
+    {"reaction_type": int, "message_id": str},
+)
+async def _react_to_message(args: dict) -> dict:
+    ctx = _line_ctx()
+    if isinstance(ctx, dict):
+        return ctx
+
+    reaction_type = args.get("reaction_type")
+    if not isinstance(reaction_type, int) or reaction_type not in _REACTION_NAMES:
+        return _error(f"reaction_type must be one of {sorted(_REACTION_NAMES)}, got {reaction_type!r}.")
+
+    event = ctx.raw
+    if event is None:
+        return _error("No bound message in context.")
+
+    target_id = (args.get("message_id") or "").strip()
+
+    # Default path: react to the triggering message via the event's own helper
+    # (which knows whether it's Talk or Square).
+    if not target_id or target_id == getattr(event, "id", ""):
+        if not hasattr(event, "react"):
+            return _error("Bound message does not support reactions.")
+        try:
+            await event.react(reaction_type)
+        except Exception as e:
+            logger.exception("react_to_message failed for chat %s", ctx.chat_id)
+            return _error(f"react failed: {e}")
+        return _ok(f"Reacted with {_REACTION_NAMES[reaction_type]}.")
+
+    # Custom target: route through the underlying service so we can react to
+    # any message id (typically one surfaced in the recent-history prefix).
+    client = getattr(event, "_client", None)
+    if client is None:
+        return _error("Bound message has no client handle.")
+
+    try:
+        if _is_square(event):
+            # If the triggering message is in a thread, the messages we'd
+            # naturally want to react to (recent ones in the same thread)
+            # also live in the thread — pass thread_mid through.
+            thread_mid = getattr(event, "thread_mid", "") or ""
+            await client.base.square.react_to_message(
+                square_chat_mid=event.square_chat_mid,
+                message_id=target_id,
+                reaction_type=reaction_type,
+                thread_mid=thread_mid or None,
+            )
+        else:
+            try:
+                msg_id_int = int(target_id)
+            except ValueError:
+                return _error(f"Talk message_id must be numeric, got {target_id!r}.")
+            await client.base.talk.react(
+                message_id=msg_id_int,
+                reaction_type=reaction_type,
+            )
+    except Exception as e:
+        logger.exception("react_to_message failed for chat %s msg %s", ctx.chat_id, target_id)
+        return _error(f"react failed: {e}")
+
+    return _ok(f"Reacted to {target_id} with {_REACTION_NAMES[reaction_type]}.")
+
+
+# --- Sticker ---------------------------------------------------------
+
+# Sticker version is a LINE protocol field; "100" is the default the official
+# clients send today. Future-proof by allowing override per call.
+_STKVER_DEFAULT = "100"
+
+
+@tool(
+    "send_sticker",
+    (
+        "Send a LINE sticker to the current chat. Stickers are identified by "
+        "a (package_id, sticker_id) pair from LINE's sticker catalog. "
+        "Useful for richer emotional expression than the 6 reactions. The "
+        "sticker is sent as a new message, not a reaction. LINE-only."
+    ),
+    {"package_id": int, "sticker_id": int},
+)
+async def _send_sticker(args: dict) -> dict:
+    ctx = _line_ctx()
+    if isinstance(ctx, dict):
+        return ctx
+
+    package_id = args.get("package_id")
+    sticker_id = args.get("sticker_id")
+    if not isinstance(package_id, int) or not isinstance(sticker_id, int):
+        return _error("package_id and sticker_id must both be integers.")
+
+    event = ctx.raw
+    client = getattr(event, "_client", None)
+    if client is None:
+        return _error("Bound message has no client handle.")
+
+    metadata = {
+        "STKID": str(sticker_id),
+        "STKPKGID": str(package_id),
+        "STKVER": _STKVER_DEFAULT,
+    }
+    try:
+        if _is_square(event):
+            # If the triggering message lives in a thread, route the sticker
+            # into the same thread instead of the main chat. Otherwise users
+            # see the sticker leak out into the main Square.
+            thread_mid = getattr(event, "thread_mid", "") or ""
+            if thread_mid:
+                await client.base.square.send_thread_message(
+                    chat_mid=event.square_chat_mid,
+                    thread_mid=thread_mid,
+                    content_type=7,  # STICKER
+                    content_metadata=metadata,
+                )
+            else:
+                await client.base.square.send_message(
+                    square_chat_mid=event.square_chat_mid,
+                    content_type=7,
+                    content_metadata=metadata,
+                )
+        else:
+            await client.base.talk.send_message(
+                to=_talk_recipient(event),
+                content_type=7,
+                content_metadata=metadata,
+            )
+    except Exception as e:
+        logger.exception("send_sticker failed for chat %s", ctx.chat_id)
+        return _error(f"send_sticker failed: {e}")
+
+    return _ok(f"Sent sticker {package_id}/{sticker_id}.")
+
+
+# --- Image upload from URL --------------------------------------------
+
+_MAX_IMAGE_BYTES = 5 * 1024 * 1024  # match Anthropic's image upload cap
+_ALLOWED_IMAGE_MIMES = {"image/jpeg", "image/png", "image/gif", "image/webp"}
+
+
+@tool(
+    "send_image_url",
+    (
+        "Download an image from a public URL and send it to the current LINE "
+        "chat. Use for sharing imagery you found via WebSearch / WebFetch or "
+        "any other publicly-reachable URL. caption is optional — LINE has no "
+        "native caption for images, so a non-empty caption is sent as a "
+        "follow-up text message. Max 5MB. Square sends are not yet supported "
+        "and will return an error."
+    ),
+    {"url": str, "caption": str},
+)
+async def _send_image_url(args: dict) -> dict:
+    ctx = _line_ctx()
+    if isinstance(ctx, dict):
+        return ctx
+
+    url = args.get("url") or ""
+    caption = args.get("caption") or ""
+    if not url.startswith(("http://", "https://")):
+        return _error("url must be an http(s) URL.")
+
+    event = ctx.raw
+    client = getattr(event, "_client", None)
+    if client is None:
+        return _error("Bound message has no client handle.")
+
+    if _is_square(event):
+        # Square OBS uploads aren't wired yet — the OBS module currently
+        # builds Talk-shaped paths only (see linepy/obs/obs.py). Bail
+        # explicitly so Claude doesn't silently no-op.
+        return _error("Sending images in Square chats is not yet supported.")
+
+    import httpx
+
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as http:
+            response = await http.get(url)
+            response.raise_for_status()
+    except Exception as e:
+        return _error(f"Failed to download {url}: {e}")
+
+    mime = (response.headers.get("content-type") or "").split(";")[0].strip().lower()
+    if mime and mime not in _ALLOWED_IMAGE_MIMES:
+        return _error(f"URL returned {mime!r}; only {sorted(_ALLOWED_IMAGE_MIMES)} are accepted.")
+    data = response.content
+    if len(data) > _MAX_IMAGE_BYTES:
+        return _error(f"Image is {len(data)} bytes, exceeds {_MAX_IMAGE_BYTES} limit.")
+    if not data:
+        return _error("Downloaded file is empty.")
+
+    # Pick a sane filename — LINE shows it on file-type previews.
+    ext = {"image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp"}.get(mime, "jpg")
+    filename = f"image.{ext}"
+
+    try:
+        await client.base.obs.upload_talk_image(
+            to=_talk_recipient(event),
+            data=data,
+            filename=filename,
+            e2ee=False,
+        )
+        if caption:
+            await client.base.talk.send_message(
+                to=_talk_recipient(event),
+                text=caption,
+            )
+    except Exception as e:
+        logger.exception("send_image_url failed for chat %s", ctx.chat_id)
+        return _error(f"send_image_url failed: {e}")
+
+    return _ok(f"Sent image ({len(data)} bytes, {mime}).")
+
+
+# --- List chat members --------------------------------------------------
+
+
+def _talk_member_list(chat: dict) -> list[dict[str, str]]:
+    """Extract members from a Talk chat dict (output of talk.get_chat).
+
+    Talk Chat struct (Thrift): field 7 = members (list of Contact). Contact
+    fields: 1=mid, 20=display_name. Strings keys are also tried for
+    parser-shape parity.
+    """
+    members_raw = chat.get(7) or chat.get("members") or []
+    out: list[dict[str, str]] = []
+    for m in members_raw:
+        if not isinstance(m, dict):
+            continue
+        mid = m.get(1) or m.get("mid") or ""
+        name = m.get(20) or m.get("displayName") or m.get("display_name") or ""
+        if mid:
+            out.append({"mid": mid, "display_name": name})
+    return out
+
+
+def _square_member_list(result: dict) -> list[dict[str, str]]:
+    """Extract members from a Square get_square_chat_members response.
+
+    Field shapes vary; try both string and integer keys.
+    """
+    raw = result.get("squareMembers") or result.get(1) or result.get(2) or []
+    out: list[dict[str, str]] = []
+    for m in raw:
+        if not isinstance(m, dict):
+            continue
+        mid = m.get("squareMemberMid") or m.get("mid") or m.get(2) or m.get(1) or ""
+        name = m.get("displayName") or m.get("display_name") or m.get(3) or ""
+        if mid:
+            out.append({"mid": mid, "display_name": name})
+    return out
+
+
+@tool(
+    "list_chat_members",
+    (
+        "List the participants in the current chat as JSON: "
+        '[{"mid": ..., "display_name": ...}, ...]. '
+        "Talk DM returns the single conversation partner. Talk groups/rooms "
+        "and Squares return all visible members. Use to address someone by "
+        "name or to check who's around before sending a follow-up. LINE-only."
+    ),
+    {},
+)
+async def _list_chat_members(args: dict) -> dict:
+    ctx = _line_ctx()
+    if isinstance(ctx, dict):
+        return ctx
+
+    event = ctx.raw
+    client = getattr(event, "_client", None)
+    if client is None:
+        return _error("Bound message has no client handle.")
+
+    members: list[dict[str, str]] = []
+    try:
+        if _is_square(event):
+            result = await client.base.square.get_square_chat_members(
+                event.square_chat_mid,
+            )
+            members = _square_member_list(result)
+        else:
+            to_type = getattr(event, "to_type", 0)
+            if to_type in (1, 2):  # ROOM / GROUP
+                chat = await client.base.talk.get_chat(
+                    event.to_mid,
+                    with_members=True,
+                )
+                members = _talk_member_list(chat)
+            else:
+                # DM: just describe the single partner via getContact
+                partner = event.from_mid
+                contact = await client.base.talk.get_contact(partner)
+                if isinstance(contact, dict):
+                    name = contact.get(20) or contact.get("displayName") or ""
+                    members = [{"mid": partner, "display_name": name}]
+                else:
+                    members = [{"mid": partner, "display_name": ""}]
+    except Exception as e:
+        logger.exception("list_chat_members failed for chat %s", ctx.chat_id)
+        return _error(f"list_chat_members failed: {e}")
+
+    return _ok(_json.dumps(members, ensure_ascii=False))
+
+
+# --- Open thread on a message ---------------------------------------------
+
+
+def _square_thread_mid_from_response(result: object) -> str:
+    """Extract thread_mid from getSquareThreadMid response (int / str keys)."""
+    if not isinstance(result, dict):
+        return ""
+    return result.get(1) or result.get("threadMid") or ""
+
+
+@tool(
+    "open_thread_on_message",
+    (
+        "Open (or get) a Square thread anchored to a message and post the "
+        "first reply into it. Use when the user asks you to spin off a sub-"
+        "discussion below a specific message — e.g. 'open a thread on this' "
+        "while quoting a target. message_id is optional: when omitted the "
+        "tool defaults to the QUOTED message id if the user replied to one, "
+        "else to the @-mention message itself. text is the post body. "
+        "Square (OpenChat) only — Talk groups don't have threads."
+    ),
+    {"text": str, "message_id": str},
+)
+async def _open_thread_on_message(args: dict) -> dict:
+    ctx = _line_ctx()
+    if isinstance(ctx, dict):
+        return ctx
+
+    event = ctx.raw
+    if not _is_square(event):
+        return _error("open_thread_on_message is Square-only.")
+
+    text = args.get("text") or ""
+    if not text.strip():
+        return _error("text is required and must be non-empty.")
+
+    message_id = args.get("message_id") or ""
+    if not message_id:
+        # When the user @-mentions the bot inside a reply ("open a thread on
+        # this" while quoting), the TARGET they mean is the quoted message,
+        # not the @-mention itself. Read relatedMessageId from the inner
+        # Message struct (field 21). Fall back to event.id only if there's
+        # no quote.
+        raw = getattr(event, "raw", None) or {}
+        inner = raw.get(1) or raw.get("message") or {}
+        if isinstance(inner, dict):
+            message_id = inner.get(21) or inner.get("relatedMessageId") or ""
+        if not message_id:
+            message_id = getattr(event, "id", "") or ""
+        if not message_id:
+            return _error("Could not resolve message_id from current context.")
+
+    chat_mid = event.square_chat_mid
+    client = getattr(event, "_client", None)
+    if client is None:
+        return _error("Bound message has no client handle.")
+
+    try:
+        thread_resp = await client.base.square.get_thread_mid(chat_mid=chat_mid, message_id=message_id)
+    except Exception as e:
+        logger.exception("get_thread_mid failed for chat %s msg %s", chat_mid, message_id)
+        return _error(f"get_thread_mid failed: {e}")
+
+    thread_mid = _square_thread_mid_from_response(thread_resp)
+    if not thread_mid:
+        return _error("Server did not return a thread_mid.")
+
+    try:
+        # related_message_id is the anchor message id (the message the thread
+        # was opened on). The relatedMessageServiceCode + REPLY relationType
+        # are added inside send_thread_message.
+        sent = await client.base.square.send_thread_message(
+            chat_mid=chat_mid,
+            thread_mid=thread_mid,
+            text=text,
+            related_message_id=message_id,
+        )
+    except Exception as e:
+        logger.exception("send_thread_message failed for thread %s", thread_mid)
+        return _error(f"send_thread_message failed: {e}")
+
+    # Record the bot's thread-opening message id so a user reply inside the
+    # thread is recognized by trigger.py's reply-to-bot path. Without this,
+    # in-thread replies to bot would silently no-op (no @-mention, no match).
+    sent_id = _extract_sent_thread_message_id(sent)
+    if sent_id:
+        from keypal.channels.line.trigger import record_bot_message
+
+        record_bot_message(chat_mid, sent_id)
+
+    return _ok(f"Opened thread {thread_mid} on message {message_id} and posted reply.")
+
+
+def _extract_sent_thread_message_id(reply_result: object) -> str:
+    """Pull the new message id out of a SendSquareThreadMessageResponse.
+
+    Response shape: createdThreadMessage(field 1) → SquareMessage → message
+    (field 1) → Message → id (field 4). Tolerate both int- and string-keyed
+    parses.
+    """
+    if not isinstance(reply_result, dict):
+        return ""
+    sq = reply_result.get(1) or reply_result.get("createdThreadMessage")
+    if not isinstance(sq, dict):
+        return ""
+    msg = sq.get(1) or sq.get("message")
+    if not isinstance(msg, dict):
+        return ""
+    return msg.get(4) or msg.get("id") or ""
+
+
+# --- Server registration --------------------------------------------------
+
+
+def build_keypal_mcp_server():
+    """Construct the in-proc SDK MCP server config for keypal-line tools."""
+    return create_sdk_mcp_server(
+        name="keypal_line",
+        tools=[
+            _react_to_message,
+            _send_sticker,
+            _send_image_url,
+            _list_chat_members,
+            _open_thread_on_message,
+        ],
+    )
+
+
+# Public tool names — channels add these to their allowed_tools allowlist.
+REACT_TOOL_NAME = "mcp__keypal_line__react_to_message"
+SEND_STICKER_TOOL_NAME = "mcp__keypal_line__send_sticker"
+SEND_IMAGE_URL_TOOL_NAME = "mcp__keypal_line__send_image_url"
+LIST_CHAT_MEMBERS_TOOL_NAME = "mcp__keypal_line__list_chat_members"
+OPEN_THREAD_TOOL_NAME = "mcp__keypal_line__open_thread_on_message"
