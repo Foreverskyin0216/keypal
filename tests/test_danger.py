@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 
-from keypal.services.chat import DangerGate, _check_dangerous
+from keypal.services.safety import DangerGate, _check_dangerous
 
 
 @pytest.mark.parametrize(
@@ -110,10 +110,10 @@ async def test_gate_deny_on_resolve(gate: DangerGate) -> None:
 
 async def test_gate_timeout(gate: DangerGate) -> None:
     """No response within timeout → gate returns False (deny)."""
-    import keypal.services.chat as chat_mod
+    import keypal.services.safety as safety_mod
 
-    original = chat_mod.APPROVAL_TIMEOUT
-    chat_mod.APPROVAL_TIMEOUT = 0.1  # 100ms timeout for test
+    original = safety_mod.APPROVAL_TIMEOUT
+    safety_mod.APPROVAL_TIMEOUT = 0.1  # 100ms timeout for test
 
     async def sender(approval_id: str, command: str, label: str) -> None:
         pass  # Don't resolve — let it time out
@@ -123,7 +123,7 @@ async def test_gate_timeout(gate: DangerGate) -> None:
         result = await gate.check(user_id=1, approval_id="a4", command="rm -rf /", label="rm")
         assert result is False
     finally:
-        chat_mod.APPROVAL_TIMEOUT = original
+        safety_mod.APPROVAL_TIMEOUT = original
 
 
 async def test_gate_resolve_expired(gate: DangerGate) -> None:

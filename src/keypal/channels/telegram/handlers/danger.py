@@ -5,7 +5,7 @@ import logging
 from telegram import Update
 from telegram.ext import Application, CallbackQueryHandler, ContextTypes
 
-from keypal.services.chat import danger_gate
+from keypal.services.safety import danger_gate
 
 logger = logging.getLogger(__name__)
 
