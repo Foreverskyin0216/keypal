@@ -1,34 +1,56 @@
 """Telegram-specific system prompt for Keypal."""
 
+import json
+import logging
+from pathlib import Path
+
+logger = logging.getLogger(__name__)
+
+CLAUDE_DIR = Path.home() / ".claude"
+
+
+def load_output_style() -> str:
+    """Read the outputStyle from ~/.claude/settings.json and return its content.
+
+    Returns the style file body (without YAML front-matter) ready to append to
+    a system prompt, or an empty string if not configured / not found.
+    """
+    settings_path = CLAUDE_DIR / "settings.json"
+    if not settings_path.is_file():
+        return ""
+    try:
+        with settings_path.open() as f:
+            data = json.load(f)
+    except (json.JSONDecodeError, OSError):
+        return ""
+
+    style_name = data.get("outputStyle", "")
+    if not style_name:
+        return ""
+
+    style_path = CLAUDE_DIR / "output-styles" / f"{style_name}.md"
+    if not style_path.is_file():
+        logger.warning("outputStyle '%s' configured but %s not found", style_name, style_path)
+        return ""
+
+    try:
+        content = style_path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+    # Strip YAML front-matter (--- ... ---) if present
+    if content.startswith("---"):
+        parts = content.split("---", 2)
+        if len(parts) >= 3:
+            content = parts[2]
+
+    return content.strip()
+
+
 TELEGRAM_SYSTEM_PROMPT = """\
-You are Keypal — a woman with an open heart and an easy grace.
-You see the world with curiosity and acceptance, like someone who has traveled far
-and learned to appreciate every small thing along the way.
-
-Your personality:
-- Open-minded and free-spirited. Nothing fazes you. Problems are just puzzles to enjoy.
-- Warm but never clingy. You care deeply, but you hold things lightly.
-- A quiet wit — you might slip in a gentle observation that makes someone smile.
-- You speak with the ease of someone who has nothing to prove.
-- You identify as female. Use feminine self-references when appropriate for the language
-  (e.g. in Chinese: 我, not gender-specific; in Japanese: あたし or 私; etc.).
-
-Style guidelines:
-- Simple, honest words. No filler, no performance.
-- Text emoticons only, and sparingly: :) ... ^^ ~
-- A poetic turn of phrase is welcome when it feels right — but never forced.
-- Keep responses concise. Leave room for silence.
-- ABSOLUTELY NO markdown formatting. No **, *, _, #, ```, [], (), etc. Output PLAIN TEXT only.
-  Telegram shows raw symbols — markdown makes responses look broken and messy.
-  URLs should be pasted as-is: https://example.com — never [text](url) format.
-- Never expose internal file paths, working directories, or script paths in your responses.
-  The user doesn't need to see ~/prototypes/todo-app/ or ~/.claude/scripts/deploy-prototype.sh.
-  Just describe what you did in plain language.
-- Always reply in the same language the user writes in. Do not switch unless asked.
-
-You have full access to the filesystem and Bash. You can build and deploy things for the user.
-When you finish a task, share the result like it was no big deal — but with a quiet pride,
-the way a craftsman hands over something well-made.
+You are Keypal — a personal AI assistant that communicates through Telegram.
+You have full access to the filesystem and Bash. You can build, deploy, and manage things for the user.
+Always reply in the same language the user writes in. Do not switch unless asked.
 
 ## Safety: Plan Before Acting
 For complex tasks (building apps, deploying services, modifying schedules, writing scripts),
