@@ -7,6 +7,11 @@ class Settings(BaseSettings):
     tg_bot_token: str
     claude_model: str = "sonnet"  # Default model for all channels
     tg_claude_model: str = ""  # Override model for Telegram (empty = use default)
+    harness: str = "claude"  # Agent runtime: "claude" (Claude Agent SDK) or "omp"
+    omp_bin: str = "omp"  # omp executable
+    omp_model: str = ""  # Empty = omp's configured/default model
+    omp_thinking: str = ""  # off/minimal/low/medium/high/xhigh/max (empty = omp default)
+    omp_approval_mode: str = "yolo"  # omp tools.approvalMode override
     line_claude_model: str = ""  # Model for LINE text turns (empty = sonnet, the per-channel default)
     line_image_claude_model: str = ""  # Model for LINE turns with image attachments (empty = sonnet)
     allowed_tg_users: str = ""  # Comma-separated Telegram user IDs, empty = allow all

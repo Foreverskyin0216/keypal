@@ -144,6 +144,11 @@ make lint
 |----------|----------|---------|-------------|
 | `TG_BOT_TOKEN` | Yes | — | Telegram bot token |
 | `CLAUDE_MODEL` | No | `sonnet` | Claude model to use |
+| `HARNESS` | No | `claude` | Agent runtime: `claude` (Claude Agent SDK) or `omp` (oh-my-pi RPC mode) |
+| `OMP_BIN` | No | `omp` | omp executable |
+| `OMP_MODEL` | No | — | omp model (empty = omp's configured default) |
+| `OMP_THINKING` | No | — | omp thinking level (`off`/`minimal`/`low`/`medium`/`high`/`xhigh`/`max`) |
+| `OMP_APPROVAL_MODE` | No | `yolo` | omp tool approval mode override |
 | `ALLOWED_TG_USERS` | No | — | Comma-separated Telegram user IDs (empty = allow all). First ID used for notifications. |
 | `LOG_LEVEL` | No | `INFO` | Logging level |
 | `ENABLE_LINE` | No | `false` | Start the LINE channel alongside Telegram |

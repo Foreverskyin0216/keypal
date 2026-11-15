@@ -6,7 +6,8 @@ from typing import TYPE_CHECKING
 
 from keypal.channels.line.prompt import render as _render_line_prompt
 from keypal.config import settings
-from keypal.services.chat import ChatService
+from keypal.services.base import ChatBackend
+from keypal.services.factory import create_chat_service
 
 if TYPE_CHECKING:
     from linepy.client.client import Client
@@ -25,12 +26,12 @@ logger = logging.getLogger(__name__)
 # negligible.  Idle chats can be reaped later if needed.
 # ---------------------------------------------------------------------------
 
-_registry_text: dict[str, ChatService] = {}
-_registry_image: dict[str, ChatService] = {}
+_registry_text: dict[str, ChatBackend] = {}
+_registry_image: dict[str, ChatBackend] = {}
 
 
-def _make_text_service(chat_id: str) -> ChatService:
-    return ChatService(
+def _make_text_service(chat_id: str) -> ChatBackend:
+    return create_chat_service(
         system_prompt=_render_line_prompt(settings.line_bot_name),
         session_prefix=f"line-{chat_id[:12]}",
         model=settings.line_claude_model or "sonnet",
@@ -39,8 +40,8 @@ def _make_text_service(chat_id: str) -> ChatService:
     )
 
 
-def _make_image_service(chat_id: str) -> ChatService:
-    return ChatService(
+def _make_image_service(chat_id: str) -> ChatBackend:
+    return create_chat_service(
         system_prompt=_render_line_prompt(settings.line_bot_name),
         session_prefix=f"line-img-{chat_id[:12]}",
         model=settings.line_image_claude_model or "sonnet",
@@ -49,7 +50,7 @@ def _make_image_service(chat_id: str) -> ChatService:
     )
 
 
-def get_chat_service(chat_id: str, *, with_image: bool = False) -> ChatService:
+def get_chat_service(chat_id: str, *, with_image: bool = False) -> ChatBackend:
     """Return (or lazily create) a ChatService for *chat_id*.
 
     Each chat gets its own independent Claude subprocess so conversation
@@ -67,7 +68,7 @@ def get_chat_service(chat_id: str, *, with_image: bool = False) -> ChatService:
         return _registry_text[chat_id]
 
 
-def pick_chat_service(chat_id: str, attachments: object) -> ChatService:
+def pick_chat_service(chat_id: str, attachments: object) -> ChatBackend:
     """Route image-bearing turns to the vision-capable service."""
     return get_chat_service(chat_id, with_image=bool(attachments))
 
