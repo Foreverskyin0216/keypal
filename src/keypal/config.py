@@ -34,6 +34,21 @@ class Settings(BaseSettings):
     profile_policy_square: str = "balanced"
     profile_summary_max_chars: int = 300
     profile_epoch_messages: int = 30
+    # Staged reply gate. When enabled, non-direct group/Square messages are
+    # classified by a cheap DeepSeek-compatible model before the main agent.
+    # If no API key is configured, triage is disabled and strict mention/reply
+    # behavior remains.
+    triage_enabled: bool = False
+    triage_base_url: str = "https://api.deepseek.com"
+    triage_api_key: str = ""
+    triage_model: str = "deepseek-flash"
+    triage_timeout_seconds: float = 10.0
+    triage_max_tokens: int = 4
+    triage_temperature: float = 0.0
+    triage_disable_thinking: bool = True
+    triage_max_calls_per_minute: int = 12
+    triage_cooldown_seconds: int = 30
+    triage_recent_messages: int = 20
     line_enable_bashkit: bool = False  # Opt-in sandboxed bashkit tool for LINE
     line_bashkit_dms_only: bool = True  # Refuse bashkit in groups/rooms/Squares
     line_bashkit_rate_limit: int = 10  # Max bashkit calls per user per minute

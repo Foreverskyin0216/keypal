@@ -16,7 +16,8 @@ from keypal.channels.line.inbound_cache import (
     record_inbound,
 )
 from keypal.channels.line.profile import get_or_create_talk_profile, profile_prefix
-from keypal.channels.line.trigger import record_bot_message, should_trigger
+from keypal.channels.line.reply_gate import should_reply
+from keypal.channels.line.trigger import record_bot_message
 from keypal.config import settings
 from keypal.services import chat_profile
 from keypal.services.outbox import ScheduledItem
@@ -263,16 +264,20 @@ async def handle_talk_message(event: TalkMessage) -> None:
     bot_mid, bot_name = _bot_identity()
     raw = event.raw or {}
     related = raw.get(_FIELD_RELATED_MESSAGE_ID) or raw.get("relatedMessageId")
-    if not should_trigger(
+    if not await should_reply(
         is_my_message=event.is_my_message,
         content_type=event.content_type,
         text=event.text or "",
         metadata=event.content_metadata or {},
         related_message_id=related,
         chat_id=event.to_mid,
+        history_chat_id=event.to_mid,
+        current_message_id=event.id,
         is_dm=event.to_type == 0,
         bot_mids=[bot_mid] if bot_mid else [],
         bot_name=bot_name,
+        profile=profile,
+        new_message=f"[{from_mid}]: {event.text or ''}",
     ):
         return
 

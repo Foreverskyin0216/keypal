@@ -164,6 +164,17 @@ make lint
 | `PROFILE_POLICY_SQUARE` | No | `balanced` | Default participation policy for Squares/threads |
 | `PROFILE_SUMMARY_MAX_CHARS` | No | `300` | Max characters for an AI-maintained chat summary |
 | `PROFILE_EPOCH_MESSAGES` | No | `30` | Messages between allowed profile summary updates |
+| `TRIAGE_ENABLED` | No | `false` | Enable the cheap staged reply gate for non-direct group/Square messages |
+| `TRIAGE_BASE_URL` | No | `https://api.deepseek.com` | OpenAI-compatible base URL for triage (or a LiteLLM proxy) |
+| `TRIAGE_API_KEY` | If triage enabled | — | API key for the triage endpoint |
+| `TRIAGE_MODEL` | No | `deepseek-flash` | Triage model alias |
+| `TRIAGE_TIMEOUT_SECONDS` | No | `10` | Triage request timeout |
+| `TRIAGE_MAX_TOKENS` | No | `4` | Triage output cap (true/false only) |
+| `TRIAGE_TEMPERATURE` | No | `0` | Triage temperature |
+| `TRIAGE_DISABLE_THINKING` | No | `true` | Send `thinking: disabled` for DeepSeek |
+| `TRIAGE_MAX_CALLS_PER_MINUTE` | No | `12` | Per-chat triage budget |
+| `TRIAGE_COOLDOWN_SECONDS` | No | `30` | Quiet period after a positive triage decision |
+| `TRIAGE_RECENT_MESSAGES` | No | `20` | Recent messages included in the triage prompt |
 | `LINE_ENABLE_BASHKIT` | No | `false` | Enable the sandboxed bashkit tool for LINE |
 | `LINE_BASHKIT_DMS_ONLY` | No | `true` | Refuse bashkit in groups/rooms/Squares |
 | `LINE_BASHKIT_RATE_LIMIT` | No | `10` | Max bashkit calls per user per minute |

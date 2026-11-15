@@ -35,7 +35,8 @@ from keypal.channels.line.inbound_cache import (
     record_inbound,
 )
 from keypal.channels.line.profile import get_or_create_square_profile, profile_prefix
-from keypal.channels.line.trigger import record_bot_message, should_trigger
+from keypal.channels.line.reply_gate import should_reply
+from keypal.channels.line.trigger import record_bot_message
 from keypal.config import settings
 from keypal.services import chat_profile
 from keypal.services.queue import MessageQueue
@@ -288,17 +289,22 @@ async def handle_square_message(event: SquareMessage) -> None:
 
     inner = _inner_message(event.raw or {})
     related = inner.get(_FIELD_RELATED_MESSAGE_ID) or inner.get("relatedMessageId")
+    sender_name = (event.sender_display_name or "").strip() or from_mid
 
-    if not should_trigger(
+    if not await should_reply(
         is_my_message=is_my,
         content_type=event.content_type,
         text=event.text or "",
         metadata=event.content_metadata or {},
         related_message_id=related,
         chat_id=square_chat_mid,
+        history_chat_id=square_chat_mid,
+        current_message_id=event.id,
         is_dm=False,
         bot_mids=bot_mids,
-        bot_name=None,  # Square uses per-member display name; metadata MID match is the reliable path
+        bot_name=settings.line_bot_name,
+        profile=profile,
+        new_message=f"[{sender_name}]: {event.text or ''}",
     ):
         return
 
@@ -314,7 +320,6 @@ async def handle_square_message(event: SquareMessage) -> None:
     recent_prefix = format_recent_prefix(square_chat_mid, exclude_message_id=event.id)
     # Prepend the sender's display name so Claude knows who's talking — MID
     # alone is opaque. Falls back to mid if no display name is available.
-    sender_name = (event.sender_display_name or "").strip() or from_mid
     full_text = profile_prefix(profile) + recent_prefix + quote_prefix + f"[{sender_name}]: {text}"
 
     channel_ctx = ChannelContext(
