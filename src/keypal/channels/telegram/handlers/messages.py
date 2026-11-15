@@ -16,6 +16,21 @@ logger = logging.getLogger(__name__)
 
 TG_MAX_MESSAGE_LENGTH = 4096
 UPLOADS_DIR = Path.home() / "uploads"
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
+_IMAGE_MIMES = {"image/jpeg", "image/png", "image/gif", "image/webp"}
+
+
+async def _image_attachment(file_path: Path, mime: str) -> tuple[bytes, str] | None:
+    """Read an image for native multimodal input, or None when it should fall back to Read."""
+    if mime not in _IMAGE_MIMES:
+        return None
+    try:
+        data = await asyncio.to_thread(file_path.read_bytes)
+    except OSError:
+        return None
+    if not data or len(data) > MAX_IMAGE_BYTES:
+        return None
+    return data, mime
 
 
 def _make_draft_id() -> int:
@@ -79,6 +94,7 @@ async def _chat_handler(
     chat_id: int | None = None,
     on_draft: DraftCallback | None = None,
     on_keepalive: KeepAliveCallback | None = None,
+    attachments: list[tuple[bytes, str]] | None = None,
 ) -> str:
     """Queue-compatible handler that forwards to ChatService."""
     from keypal.tools.context import ChannelContext
@@ -98,6 +114,7 @@ async def _chat_handler(
                 message,
                 on_draft=on_draft,
                 on_keepalive=on_keepalive,
+                attachments=attachments,
             )
         finally:
             set_active_ctx(None)
@@ -193,7 +210,19 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
     caption = update.message.caption or ""
     caption_part = f" — {caption}" if caption else ""
-    message = f"[User uploaded an image to {file_path}{caption_part}]. You can view it with the Read tool."
+    attachment = await _image_attachment(file_path, "image/jpeg")
+    attachments = [attachment] if attachment else None
+    if attachment:
+        message = (
+            f"[User uploaded an image to {file_path}{caption_part}]. "
+            "The image is attached. If you cannot see it, read it with the Read tool using: "
+            f"read {file_path}?q=<your question or 'Describe this image'>"
+        )
+    else:
+        message = (
+            f"[User uploaded an image to {file_path}{caption_part}]. "
+            "It is too large to attach; view it with the Read tool."
+        )
 
     on_draft = _make_draft_callback(context.bot, chat_id)
 
@@ -210,6 +239,7 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             chat_id=chat_id,
             on_draft=on_draft,
             on_keepalive=on_keepalive,
+            attachments=attachments,
         )
         if response:
             await update.message.reply_text(_truncate(response))
@@ -238,9 +268,21 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
     caption = update.message.caption or ""
     mime = doc.mime_type or "unknown type"
+    doc_mime = (doc.mime_type or "").lower()
     size = doc.file_size or 0
     caption_part = f" — {caption}" if caption else ""
-    message = f"[User uploaded a file: {file_path} ({mime}, {size} bytes){caption_part}]. Read it with the Read tool."
+    attachment = await _image_attachment(file_path, doc_mime)
+    attachments = [attachment] if attachment else None
+    if attachment:
+        message = (
+            f"[User uploaded an image file: {file_path} ({mime}, {size} bytes){caption_part}]. "
+            "The image is attached. If you cannot see it, read it with the Read tool using: "
+            f"read {file_path}?q=<your question or 'Describe this image'>"
+        )
+    else:
+        message = (
+            f"[User uploaded a file: {file_path} ({mime}, {size} bytes){caption_part}]. Read it with the Read tool."
+        )
 
     on_draft = _make_draft_callback(context.bot, chat_id)
 
@@ -257,6 +299,7 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             chat_id=chat_id,
             on_draft=on_draft,
             on_keepalive=on_keepalive,
+            attachments=attachments,
         )
         if response:
             await update.message.reply_text(_truncate(response))
