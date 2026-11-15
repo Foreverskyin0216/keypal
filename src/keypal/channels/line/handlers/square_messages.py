@@ -34,8 +34,10 @@ from keypal.channels.line.inbound_cache import (
     lookup,
     record_inbound,
 )
+from keypal.channels.line.profile import get_or_create_square_profile, profile_prefix
 from keypal.channels.line.trigger import record_bot_message, should_trigger
 from keypal.config import settings
+from keypal.services import chat_profile
 from keypal.services.queue import MessageQueue
 from keypal.tools.context import ChannelContext, bind
 
@@ -250,6 +252,9 @@ async def handle_square_message(event: SquareMessage) -> None:
 
     _record_for_quote_lookup(event)
 
+    profile = get_or_create_square_profile(event)
+    chat_profile.PROFILE_STORE.record_message(profile.facts.chat_id)
+
     square_chat_mid = event.square_chat_mid
 
     text = event.text or ""
@@ -310,7 +315,7 @@ async def handle_square_message(event: SquareMessage) -> None:
     # Prepend the sender's display name so Claude knows who's talking — MID
     # alone is opaque. Falls back to mid if no display name is available.
     sender_name = (event.sender_display_name or "").strip() or from_mid
-    full_text = recent_prefix + quote_prefix + f"[{sender_name}]: {text}"
+    full_text = profile_prefix(profile) + recent_prefix + quote_prefix + f"[{sender_name}]: {text}"
 
     channel_ctx = ChannelContext(
         channel="line",

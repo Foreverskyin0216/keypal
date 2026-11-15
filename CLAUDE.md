@@ -157,6 +157,13 @@ make lint
 | `LINE_PASSWORD` | If `ENABLE_LINE` | — | LINE account password |
 | `LINE_BOT_NAME` | No | `香草` | Persona name used in the LINE system prompt |
 | `ALLOWED_LINE_USERS` | No | — | Comma-separated LINE MIDs (empty = allow all, with warning) |
+| `PROFILE_BOT_ROLE` | No | `個人助理` | Global role line used by auto-generated chat profiles |
+| `PROFILE_LANGUAGE` | No | `繁體中文` | Language line used by auto-generated chat profiles |
+| `PROFILE_POLICY_DM` | No | `always` | Default participation policy for DMs |
+| `PROFILE_POLICY_GROUP` | No | `balanced` | Default participation policy for groups/rooms |
+| `PROFILE_POLICY_SQUARE` | No | `balanced` | Default participation policy for Squares/threads |
+| `PROFILE_SUMMARY_MAX_CHARS` | No | `300` | Max characters for an AI-maintained chat summary |
+| `PROFILE_EPOCH_MESSAGES` | No | `30` | Messages between allowed profile summary updates |
 | `LINE_ENABLE_BASHKIT` | No | `false` | Enable the sandboxed bashkit tool for LINE |
 | `LINE_BASHKIT_DMS_ONLY` | No | `true` | Refuse bashkit in groups/rooms/Squares |
 | `LINE_BASHKIT_RATE_LIMIT` | No | `10` | Max bashkit calls per user per minute |

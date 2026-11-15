@@ -15,8 +15,10 @@ from keypal.channels.line.inbound_cache import (
     lookup,
     record_inbound,
 )
+from keypal.channels.line.profile import get_or_create_talk_profile, profile_prefix
 from keypal.channels.line.trigger import record_bot_message, should_trigger
 from keypal.config import settings
+from keypal.services import chat_profile
 from keypal.services.outbox import ScheduledItem
 from keypal.services.queue import MessageQueue
 from keypal.tools.context import ChannelContext, bind
@@ -239,6 +241,9 @@ async def handle_talk_message(event: TalkMessage) -> None:
     # even if we don't trigger on this one.
     _record_for_quote_lookup(event)
 
+    profile = get_or_create_talk_profile(event)
+    chat_profile.PROFILE_STORE.record_message(profile.facts.chat_id)
+
     text = event.text or ""
     if _is_reset_command(text):
         # Per-chat session in groups: this resets the shared transcript that
@@ -281,7 +286,7 @@ async def handle_talk_message(event: TalkMessage) -> None:
     # said before this @-mention, and so it can react to specific messages
     # by id. Skipped for DMs (every message already triggers, no gap).
     recent_prefix = "" if event.to_type == 0 else format_recent_prefix(event.to_mid, exclude_message_id=event.id)
-    full_text = recent_prefix + quote_prefix + text
+    full_text = profile_prefix(profile) + recent_prefix + quote_prefix + text
 
     channel_ctx = ChannelContext(
         channel="line",

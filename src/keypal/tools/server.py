@@ -421,7 +421,40 @@ async def _list_chat_members(args: dict) -> dict:
         logger.exception("list_chat_members failed for chat %s", ctx.chat_id)
         return _error(f"list_chat_members failed: {e}")
 
+    if members:
+        from keypal.channels.line.profile import profile_id_from_ctx
+        from keypal.services import chat_profile
+
+        chat_profile.PROFILE_STORE.set_member_stats(
+            profile_id_from_ctx(ctx),
+            len(members),
+            [member["mid"] for member in members],
+        )
+
     return _ok(_json.dumps(members, ensure_ascii=False))
+
+
+# --- Chat profile ----------------------------------------------------------
+
+
+async def _update_chat_profile(args: dict) -> dict:
+    """Update the durable summary of the current chat."""
+    ctx = _line_ctx()
+    if isinstance(ctx, dict):
+        return ctx
+
+    summary = str(args.get("summary", "")).strip()
+    if not summary:
+        return _error("summary is required")
+
+    from keypal.channels.line.profile import profile_id_from_ctx
+    from keypal.services import chat_profile
+
+    chat_id = profile_id_from_ctx(ctx)
+    ok, message = chat_profile.PROFILE_STORE.update_summary(chat_id, summary)
+    if not ok:
+        return _error(message)
+    return _ok(message)
 
 
 # --- Open thread on a message ---------------------------------------------
@@ -578,6 +611,19 @@ KEYPAL_LINE_TOOL_SPECS: tuple[LineToolSpec, ...] = (
         handler=_list_chat_members,
     ),
     LineToolSpec(
+        name="update_chat_profile",
+        description=(
+            "Update the durable summary of the current chat. Use only when you "
+            "learned something that matters beyond this turn: the chat's purpose, "
+            "recurring topics, or stable relationships. Keep it to one or two "
+            "sentences. The system may reject updates until enough new messages "
+            "have accumulated; do not call it every turn. LINE-only."
+        ),
+        parameters={"summary": str},
+        handler=_update_chat_profile,
+        required=("summary",),
+    ),
+    LineToolSpec(
         name="open_thread_on_message",
         description=(
             "Open (or get) a Square thread anchored to a message and post the "
@@ -613,4 +659,5 @@ REACT_TOOL_NAME = "mcp__keypal_line__react_to_message"
 SEND_STICKER_TOOL_NAME = "mcp__keypal_line__send_sticker"
 SEND_IMAGE_URL_TOOL_NAME = "mcp__keypal_line__send_image_url"
 LIST_CHAT_MEMBERS_TOOL_NAME = "mcp__keypal_line__list_chat_members"
+UPDATE_CHAT_PROFILE_TOOL_NAME = "mcp__keypal_line__update_chat_profile"
 OPEN_THREAD_TOOL_NAME = "mcp__keypal_line__open_thread_on_message"

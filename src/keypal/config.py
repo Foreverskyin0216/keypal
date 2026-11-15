@@ -24,6 +24,16 @@ class Settings(BaseSettings):
     line_password: str = ""
     line_bot_name: str = "香草"  # Persona name used in the LINE system prompt
     allowed_line_users: str = ""  # Comma-separated LINE MIDs, empty = allow all
+    # Global profile defaults. Per-chat profiles are auto-generated from chat
+    # metadata; these values only supply the role, language, policy, and
+    # summary cadence. No per-chat profile files are required.
+    profile_bot_role: str = "個人助理"
+    profile_language: str = "繁體中文"
+    profile_policy_dm: str = "always"
+    profile_policy_group: str = "balanced"
+    profile_policy_square: str = "balanced"
+    profile_summary_max_chars: int = 300
+    profile_epoch_messages: int = 30
     line_enable_bashkit: bool = False  # Opt-in sandboxed bashkit tool for LINE
     line_bashkit_dms_only: bool = True  # Refuse bashkit in groups/rooms/Squares
     line_bashkit_rate_limit: int = 10  # Max bashkit calls per user per minute
@@ -37,6 +47,7 @@ class Settings(BaseSettings):
         "mcp__keypal_line__send_sticker,"
         "mcp__keypal_line__send_image_url,"
         "mcp__keypal_line__list_chat_members,"
+        "mcp__keypal_line__update_chat_profile,"
         "mcp__keypal_line__open_thread_on_message"
     )
 

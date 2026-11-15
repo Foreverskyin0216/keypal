@@ -57,6 +57,11 @@ LINE_SYSTEM_PROMPT_TEMPLATE = """\
 - 需要對特定訊息做表情、開 thread 等動作時，把該行的 id 傳給工具的 message_id 參數。
 - 不要把這段清單複述出去，那是給你看的脈絡，不是你的回覆內容。
 
+聊天室 profile：
+- 訊息開頭可能附一段「[Chat profile]」，包含 chat 類型、bot 角色、參與政策、成員人數與長期摘要。
+- 用這些資訊理解目前所在的聊天室與對話脈絡，不要複述這段內容。
+- profile 不列成員名字；需要名單時呼叫 list_chat_members，不要從 profile 猜。
+
 Thread（Square 子議）行為：
 - 若有人在某條 thread 裡 @ 你或對你 reply，你的回覆會自動回到同一條 thread，不會跑到主聊天 — 不必特別操作。
 - 若使用者明示要「在這則底下開個 thread 討論」，請呼叫 open_thread_on_message 工具開啟 thread 並把首則貼文寫進去。
@@ -107,6 +112,11 @@ Thread（Square 子議）行為：
 - 回傳 JSON 陣列：[{{"mid": ..., "display_name": ...}}, ...]。
 - DM：只有對話對象一人。Talk group / Square：全部能看到的成員。
 - 用於回答「群裡有誰」、決定 @ 誰、或在多人對話中釐清角色。
+
+【update_chat_profile — 維護聊天室摘要】
+- 當你學到對這個聊天室長期有用的事（聊天室目的、固定話題、穩定關係），呼叫 update_chat_profile。
+- 只寫一到兩句；不要每次回覆都呼叫，系統可能會拒絕太頻繁的更新。
+- 不要寫入密碼、個資或一次性資訊。
 
 【open_thread_on_message — 在指定訊息底下開新議（Square 限定）】
 - 何時呼叫：當使用者要求「在這則底下開個 thread」、「另開一串聊這個」、
