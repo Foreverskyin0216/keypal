@@ -34,6 +34,7 @@ class ChannelContext:
     reply_to_message_id: int | str | None = None
     raw: Any = None  # Original Update / TalkMessage; adapter casts as needed
     sent_messages: int = 0  # Immediate messages sent by tools during this turn
+    no_reply: bool = False  # The agent explicitly chose silence for this turn
 
 
 _current: ContextVar[ChannelContext | None] = ContextVar("keypal_channel_ctx", default=None)

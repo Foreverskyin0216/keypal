@@ -148,7 +148,7 @@ async def _chat_handler(
             )
         finally:
             set_active_ctx(None)
-    if ctx.sent_messages > 0:
+    if ctx.sent_messages > 0 or ctx.no_reply:
         return ""
     return response
 

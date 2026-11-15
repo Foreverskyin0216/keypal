@@ -165,6 +165,7 @@ def test_line_host_tools_registered() -> None:
         "cancel_schedule",
     } <= names
     assert "send_message" in names
+    assert "no_reply" in names
     assert service._allowed_tools is not None
     assert "web_search" in service._allowed_tools
     # Host tools are registered via set_host_tools, not --tools.

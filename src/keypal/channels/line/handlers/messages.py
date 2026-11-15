@@ -87,7 +87,7 @@ async def _handler(
                 response = await service.reply(user_id, message, attachments=attachments)
         finally:
             set_active_ctx(None)
-    if channel_ctx.sent_messages > 0:
+    if channel_ctx.sent_messages > 0 or channel_ctx.no_reply:
         return ""
     return response
 

@@ -12,8 +12,9 @@ from keypal.tools.context import active_channel_ctx, line_metadata
 logger = logging.getLogger(__name__)
 
 SEND_MESSAGE_TOOL = "send_message"
+NO_REPLY_TOOL = "no_reply"
 MAX_MESSAGE_CHARS = 4000
-MCP_TOOL_NAMES = [f"mcp__keypal_message__{SEND_MESSAGE_TOOL}"]
+MCP_TOOL_NAMES = [f"mcp__keypal_message__{name}" for name in (SEND_MESSAGE_TOOL, NO_REPLY_TOOL)]
 
 SEND_MESSAGE_DESCRIPTION = (
     "Send an immediate text message to the current chat. Use this when the user asks "
@@ -22,12 +23,20 @@ SEND_MESSAGE_DESCRIPTION = (
     "want the user to see through this tool."
 )
 
+NO_REPLY_DESCRIPTION = (
+    "Choose not to send any reply this turn. Use only when silence is appropriate, "
+    "for example when the user explicitly asks you not to reply. Calling this "
+    "suppresses the automatic final text. Do not combine it with send_message."
+)
+
 SEND_MESSAGE_PROMPT_ADDON = """
-## 多則回覆
+## 多則回覆與不回覆
 - 預設用一般文字回覆，系統會自動送出一則。
 - 若需要分成多則，呼叫 `send_message` 立即送出一則，可呼叫多次。
 - 一旦使用 `send_message`，系統不會再自動送出最終文字；請把所有想說的話都用 `send_message` 送出。
-- 不需要多則時，直接回覆文字即可，不要多此一舉。
+- 若這一輪不適合回覆（例如主人明確要求不要回），呼叫 `no_reply`；系統不會送出最終文字。
+- 不要同時呼叫 `no_reply` 和 `send_message`。
+- 不需要多則或沉默時，直接回覆文字即可，不要多此一舉。
 """
 
 
@@ -82,6 +91,14 @@ async def send_message(args: dict[str, Any]) -> dict[str, Any]:
     return _ok("sent")
 
 
+async def no_reply(args: dict[str, Any]) -> dict[str, Any]:
+    ctx = active_channel_ctx()
+    if ctx is None:
+        return _error("no_reply is only available while handling a chat message.")
+    ctx.no_reply = True
+    return _ok("no reply")
+
+
 SEND_MESSAGE_JSON_SCHEMA = {
     "type": "object",
     "properties": {
@@ -102,6 +119,13 @@ MESSAGE_TOOL_SPECS: tuple[MessageToolSpec, ...] = (
         parameters={"text": str},
         json_schema=SEND_MESSAGE_JSON_SCHEMA,
         handler=send_message,
+    ),
+    MessageToolSpec(
+        name=NO_REPLY_TOOL,
+        description=NO_REPLY_DESCRIPTION,
+        parameters={},
+        json_schema={"type": "object", "properties": {}, "additionalProperties": False},
+        handler=no_reply,
     ),
 )
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from keypal.tools.context import ChannelContext
-from keypal.tools.message_tools import send_message
+from keypal.tools.message_tools import no_reply, send_message
 from keypal.tools.server import set_active_ctx
 
 
@@ -80,6 +80,21 @@ async def test_send_message_requires_context() -> None:
     assert result["is_error"] is True
 
 
+async def test_no_reply_sets_flag() -> None:
+    ctx = ChannelContext(channel="telegram", chat_id="1", user_id="2")
+    set_active_ctx(ctx)
+
+    result = await no_reply({})
+
+    assert result.get("is_error") is not True
+    assert ctx.no_reply is True
+
+
+async def test_no_reply_requires_context() -> None:
+    result = await no_reply({})
+    assert result["is_error"] is True
+
+
 async def test_send_message_rejects_empty() -> None:
     set_active_ctx(ChannelContext(channel="telegram", chat_id="1", user_id="2"))
     result = await send_message({"text": "   "})
@@ -124,6 +139,25 @@ async def test_telegram_handler_suppresses_final_text(monkeypatch) -> None:
     assert bot.messages == [(123, "first")]
 
 
+async def test_telegram_handler_suppresses_on_no_reply(monkeypatch) -> None:
+    from keypal.channels.telegram.handlers import messages as tg_messages
+
+    bot = FakeBot()
+    monkeypatch.setattr("keypal.channels.telegram.get_bot", lambda: bot)
+
+    class FakeService:
+        async def reply(self, user_id, message, **_kwargs):
+            await no_reply({})
+            return "should not be sent"
+
+    monkeypatch.setattr(tg_messages, "chat_service", FakeService())
+
+    result = await tg_messages._chat_handler(1, "hi", chat_id=123)
+
+    assert result == ""
+    assert bot.messages == []
+
+
 async def test_line_handler_suppresses_final_text(monkeypatch) -> None:
     from keypal.channels.line.handlers import messages as line_messages
 
@@ -147,3 +181,28 @@ async def test_line_handler_suppresses_final_text(monkeypatch) -> None:
 
     assert result == ""
     assert client.base.talk.messages == [("c_group", "first")]
+
+
+async def test_line_handler_suppresses_on_no_reply(monkeypatch) -> None:
+    from keypal.channels.line.handlers import messages as line_messages
+
+    client = FakeLineClient()
+    monkeypatch.setattr("keypal.channels.line.get_client", lambda: client)
+
+    class FakeService:
+        async def reply(self, user_id, message, attachments=None):
+            await no_reply({})
+            return "should not be sent"
+
+    monkeypatch.setattr(line_messages, "pick_chat_service", lambda chat_id, attachments: FakeService())
+    ctx = ChannelContext(
+        channel="line",
+        chat_id="c_group",
+        user_id="u_sender",
+        raw=FakeLineGroup(),
+    )
+
+    result = await line_messages._handler(1, "hi", channel_ctx=ctx)
+
+    assert result == ""
+    assert client.base.talk.messages == []
