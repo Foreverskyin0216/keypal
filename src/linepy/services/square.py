@@ -209,6 +209,26 @@ class SquareService:
             self.request_path,
         )
 
+    async def send_image(
+        self,
+        square_chat_mid: str,
+        data: bytes,
+        filename: str = "image.jpg",
+    ) -> dict:
+        """Upload an image to a Square chat.
+
+        OpenChat rejects the reserve-then-attach pattern; uploading with no
+        oid (reqseq mode) makes the server create the message itself. Such a
+        message cannot carry a relatedMessageId, so it is never threaded.
+        """
+        return await self.client.obs.upload_obj_talk(
+            to=square_chat_mid,
+            obj_type="image",
+            data=data,
+            oid=None,
+            filename=filename,
+        )
+
     async def get_thread_mid(
         self,
         chat_mid: str,

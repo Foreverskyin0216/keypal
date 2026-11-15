@@ -54,18 +54,12 @@ class AuthService:
             self.client.auth_token = access_token
             self.client.emit("update:authtoken", access_token)
 
-            # IMPORTANT: deliberately ignore the new refreshToken returned by
-            # the server. linejs (which has been observed to run reliably for
-            # weeks) does NOT rotate the stored refresh token — it only
-            # updates the access token. linepy and vanilla both used to
-            # overwrite storage with the rotated value and were observed to
-            # die after a few days, suggesting LINE either issues
-            # shorter-TTL replacement tokens or occasionally returns stale
-            # rotation values that poison the chain. Keeping the original
-            # token from initial login intact matches linejs's behavior and
-            # appears to be the stable choice. If the original refresh token
-            # itself ever expires, login_with_password's password fallback
-            # will mint a new chain.
+            # linejs now persists the rotated refresh token (50d87f4); reusing
+            # a stale token can fail the next refresh. Keep the server's new
+            # value when it returns one.
+            new_refresh_token = result.get("refreshToken") or result.get(2)
+            if new_refresh_token:
+                await self.client.storage.set("refreshToken", new_refresh_token)
 
             # Update expiration info if available
             token_issue_time = result.get("tokenIssueTimeEpochSec") or result.get(4)

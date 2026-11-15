@@ -267,14 +267,27 @@ class TalkService:
         )
 
     async def get_contacts(self, mids: list[str]) -> list[dict]:
-        """Get contact information for multiple users."""
-        return await self.client.request.request(
-            [[15, 2, [ThriftType.STRING, mids]]],
-            "getContacts",
-            self.protocol_type,
-            False,
-            self.request_path,
-        )
+        """Get contact information for multiple users, in batches of 100."""
+        if not mids:
+            return []
+
+        contacts: list[dict] = []
+        for start in range(0, len(mids), 100):
+            batch = mids[start : start + 100]
+            result = await self.client.request.request(
+                [[15, 2, [ThriftType.STRING, batch]]],
+                "getContacts",
+                self.protocol_type,
+                False,
+                self.request_path,
+            )
+            if isinstance(result, list):
+                contacts.extend(result)
+            elif isinstance(result, dict):
+                values = result.get(1) or result.get("contacts") or []
+                if isinstance(values, list):
+                    contacts.extend(values)
+        return contacts
 
     async def get_chat(
         self,
@@ -374,15 +387,21 @@ class TalkService:
         self,
         message_id: int,
         reaction_type: int,
+        req_seq: int | None = None,
     ) -> None:
-        """Add a reaction to a message."""
+        """Add a reaction to a message.
+
+        linejs sends the client's monotonic talk sequence number here; a
+        hardcoded 0 makes every reaction look like a retry of the first one.
+        """
+        seq = req_seq if req_seq is not None else await self.client.get_reqseq()
         await self.client.request.request(
             [
                 [
                     12,
                     1,
                     [
-                        [8, 1, 0],  # reqSeq
+                        [8, 1, seq],  # reqSeq
                         [10, 2, message_id],
                         [
                             12,

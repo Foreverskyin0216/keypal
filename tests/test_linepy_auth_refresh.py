@@ -7,11 +7,9 @@ Two behaviors pinned here:
    only; if a response came string-keyed, expire silently never updated and
    the (now-removed) MAX_TOKEN_AGE proactive loop spammed refresh every 5
    min, eventually revoking the chain.
-2. **No refresh-token rotation** — match linejs's behavior of NOT writing
-   the new refreshToken from the response back to storage. linejs runs
-   reliably for weeks; vanilla and prior keypal both rotated and died in
-   days. Hypothesis: LINE issues shorter-TTL replacement tokens, so
-   rotating into them progressively shortens the chain's life.
+2. **Rotated refresh-token persistence** — linejs persists the new
+   refreshToken returned by tokenrefresh (50d87f4); reusing a stale token
+   fails the next refresh.
 """
 
 from __future__ import annotations
@@ -97,13 +95,12 @@ async def test_refresh_response_without_access_token_raises():
         await svc.try_refresh_token()
 
 
-async def test_refresh_does_not_rotate_stored_refresh_token_string_keyed():
-    """Stored refreshToken must stay at the original value even when the
-    response carries a new one (linejs behavior)."""
+async def test_refresh_persists_rotated_refresh_token_string_keyed():
+    """A string-keyed rotated refreshToken must replace the stored one."""
     client = _FakeClient(
         {
             "accessToken": "new-at",
-            "refreshToken": "would-be-rotated",
+            "refreshToken": "rotated-rt",
             "tokenIssueTimeEpochSec": 1000,
             "durationUntilRefreshInSec": 3600,
         }
@@ -111,11 +108,19 @@ async def test_refresh_does_not_rotate_stored_refresh_token_string_keyed():
     svc = AuthService(client)  # type: ignore[arg-type]
 
     await svc.try_refresh_token()
-    assert await client.storage.get("refreshToken") == "old-rt"
+    assert await client.storage.get("refreshToken") == "rotated-rt"
 
 
-async def test_refresh_does_not_rotate_stored_refresh_token_int_keyed():
-    client = _FakeClient({1: "new-at", 2: "would-be-rotated", 4: 1000, 5: 3600})
+async def test_refresh_persists_rotated_refresh_token_int_keyed():
+    client = _FakeClient({1: "new-at", 2: "rotated-rt", 4: 1000, 5: 3600})
+    svc = AuthService(client)  # type: ignore[arg-type]
+
+    await svc.try_refresh_token()
+    assert await client.storage.get("refreshToken") == "rotated-rt"
+
+
+async def test_refresh_keeps_token_when_response_has_none():
+    client = _FakeClient({"accessToken": "new-at", "tokenIssueTimeEpochSec": 1000, "durationUntilRefreshInSec": 3600})
     svc = AuthService(client)  # type: ignore[arg-type]
 
     await svc.try_refresh_token()

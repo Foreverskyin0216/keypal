@@ -1097,11 +1097,21 @@ class Client(TypedEventEmitter):
 
         if talk:
             self._talk_listener_task = asyncio.create_task(self._listen_talk(), name="talk_listener")
+            self._talk_listener_task.add_done_callback(self._report_listener_failure)
         if square:
             self._square_listener_task = asyncio.create_task(self._listen_square(), name="square_listener")
+            self._square_listener_task.add_done_callback(self._report_listener_failure)
 
         # Start watchdog to monitor listener health
         self._watchdog_task = asyncio.create_task(self._listener_watchdog(), name="listener_watchdog")
+
+    def _report_listener_failure(self, task: asyncio.Task) -> None:
+        """Log a listener task's unexpected exception; the watchdog restarts it."""
+        if task.cancelled():
+            return
+        exc = task.exception()
+        if exc is not None:
+            logger.error("[Listener] Task failed: %s", exc, exc_info=exc)
 
     async def _listener_watchdog(self) -> None:
         """Monitor listener tasks and restart them if they die unexpectedly."""
@@ -1268,8 +1278,11 @@ class Client(TypedEventEmitter):
 
                         self.emit("message", TalkMessage(message, self))
 
-                # No sleep needed - long polling returns immediately when events available
-                # Only add minimal delay to prevent tight loop on empty responses
+                # A long poll normally blocks until an event, but some servers
+                # return an empty operation list immediately. Sleep briefly so
+                # an empty response cannot busy-loop the listener.
+                if not operations:
+                    await asyncio.sleep(1.0)
 
             except asyncio.CancelledError:
                 logger.info("[Talk] Listener cancelled")

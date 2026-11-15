@@ -295,12 +295,46 @@ async def test_send_image_url_rejects_oversized(monkeypatch):
     assert result.get("is_error") is True
 
 
-async def test_send_image_url_square_returns_unsupported():
-    event = _FakeSquareEvent()
+async def test_send_image_url_square_uploads_image(monkeypatch):
+    event = _FakeSquareEvent(square_chat_mid="m_chatX")
+    fake = type(
+        "R",
+        (),
+        {
+            "headers": {"content-type": "image/png"},
+            "content": b"\x89PNG" + b"\x00" * 50,
+            "raise_for_status": lambda self: None,
+        },
+    )()
+
+    class _FakeAsyncClient:
+        def __init__(self, *_a, **_kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_a):
+            return False
+
+        async def get(self, _url):
+            return fake
+
+    import httpx as _httpx
+
+    monkeypatch.setattr(_httpx, "AsyncClient", _FakeAsyncClient)
+
     with bind(_line(event)):
-        result = await _call(_send_image_url, {"url": "https://x.test/y.png", "caption": ""})
-    assert result.get("is_error") is True
-    assert "Square" in result["content"][0]["text"]
+        result = await _call(_send_image_url, {"url": "https://x.test/y.png", "caption": "look"})
+
+    assert result.get("is_error") is None
+    sq = event._client.base.square
+    sq.send_image.assert_awaited_once()
+    call = sq.send_image.await_args
+    assert call.kwargs["square_chat_mid"] == "m_chatX"
+    assert call.kwargs["filename"].endswith(".png")
+    sq.send_message.assert_awaited_once()
+    assert sq.send_message.await_args.kwargs["text"] == "look"
 
 
 # --- list_chat_members ----------------------------------------------------

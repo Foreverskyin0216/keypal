@@ -262,10 +262,10 @@ class E2EE:
         if to_type == 0:  # User
             key = None
             if key_id is not None and not skip_cache:
-                key = await self.client.storage.get(f"e2eePublicKeys:{key_id}")
+                key = await self.client.storage.get(f"e2eePublicKeys:{mid}:{key_id}")
             elif skip_cache and key_id is not None:
                 # Clear the potentially corrupted cache
-                await self.client.storage.delete(f"e2eePublicKeys:{key_id}")
+                await self.client.storage.delete(f"e2eePublicKeys:{mid}:{key_id}")
 
             if not key:
                 # Following linejs behavior: use negotiateE2EEPublicKey and verify key_id matches
@@ -303,20 +303,36 @@ class E2EE:
                     key_data_bytes = key_data_raw
                 key = b64encode(key_data_bytes).decode()
 
-                # Cache the key with the returned key ID
+                # Cache keys per contact: LINE key ids are small per-account
+                # counters, so a keyId-only cache collides across contacts.
                 if receiver_key_id is not None:
-                    await self.client.storage.set(f"e2eePublicKeys:{receiver_key_id}", key)
+                    await self.client.storage.set(f"e2eePublicKeys:{mid}:{receiver_key_id}", key)
 
             return b64decode(key)
         else:
-            # Group key
-            key = await self.client.storage.get(f"e2eeGroupKeys:{mid}")
-            if key_id and key:
-                key_data = json.loads(key)
-                if key_id != key_data.get("keyId"):
-                    key = None
-                else:
-                    return key_data
+            # Group key: cache per generation, because LINE rotates the shared
+            # key on membership changes and older messages must use the
+            # generation named by their envelope.
+            if key_id is not None:
+                try:
+                    key_id = int(key_id)
+                except (TypeError, ValueError):
+                    logger.warning("[E2EE] Ignoring non-numeric group key id %r", key_id)
+                    key_id = None
+                if key_id == 0:
+                    key_id = None
+
+            key = None
+            if key_id is not None:
+                key = await self.client.storage.get(f"e2eeGroupKeys:{mid}:{key_id}")
+            if key is None:
+                legacy = await self.client.storage.get(f"e2eeGroupKeys:{mid}")
+                if legacy:
+                    legacy_data = json.loads(legacy)
+                    if key_id is None or legacy_data.get("keyId") == key_id:
+                        key = legacy
+            if key:
+                return json.loads(key)
 
             if not key:
                 e2ee_group_shared_key = None
@@ -424,10 +440,18 @@ class E2EE:
                             if len(set(last_16)) == 1 and last_16[0] <= 16:
                                 decrypted = decrypted[: -last_16[0]]
 
+                        if group_key_id is not None:
+                            try:
+                                group_key_id = int(group_key_id)
+                            except (TypeError, ValueError):
+                                group_key_id = None
+
                         data = {
                             "privKey": b64encode(decrypted).decode(),
                             "keyId": group_key_id,
                         }
+                        if group_key_id is not None:
+                            await self.client.storage.set(f"e2eeGroupKeys:{mid}:{group_key_id}", json.dumps(data))
                         await self.client.storage.set(f"e2eeGroupKeys:{mid}", json.dumps(data))
                         return data
                     except Exception as decrypt_error:
@@ -582,11 +606,21 @@ class E2EE:
             )
             group_key_id = 0
 
+        if group_key_id is not None:
+            try:
+                group_key_id = int(group_key_id)
+            except (TypeError, ValueError):
+                group_key_id = None
+            if group_key_id == 0:
+                group_key_id = None
+
         # Save the generated private key to storage
         data = {
             "privKey": b64encode(private_key).decode(),
             "keyId": group_key_id,
         }
+        if group_key_id is not None:
+            await self.client.storage.set(f"e2eeGroupKeys:{chat_mid}:{group_key_id}", json.dumps(data))
         await self.client.storage.set(f"e2eeGroupKeys:{chat_mid}", json.dumps(data))
         logger.info(f"[E2EE] Registered new group key, keyId={group_key_id}")
 
@@ -896,7 +930,13 @@ class E2EE:
         sender_key_id = self._byte2int(chunks[3])
         receiver_key_id = self._byte2int(chunks[4])
 
-        self_key = await self.get_e2ee_self_key_data(my_mid)
+        # Pick the self key the envelope was encrypted to/from; using the
+        # latest key fails after a key rotation.
+        self_key_id = sender_key_id if is_self else receiver_key_id
+        self_key = await self.get_e2ee_self_key_data_by_key_id(self_key_id)
+        if self_key is None:
+            logger.debug("[E2EE.decrypt] Self key %s not found; falling back to latest", self_key_id)
+            self_key = await self.get_e2ee_self_key_data(my_mid)
         priv_key = b64decode(self_key["privKey"])
 
         if to_type in ("USER", 0):
@@ -963,6 +1003,7 @@ class E2EE:
                         last_registration = self._recent_group_key_registrations.get(to, 0)
                         now = time.time()
                         if now - last_registration >= self._min_registration_interval:
+                            await self.client.storage.delete(f"e2eeGroupKeys:{to}:{receiver_key_id}")
                             await self.client.storage.delete(f"e2eeGroupKeys:{to}")
                             try:
                                 await self.try_register_e2ee_group_key(to)
@@ -1001,7 +1042,12 @@ class E2EE:
         sender_key_id = self._byte2int(chunks[3])
         receiver_key_id = self._byte2int(chunks[4])
 
-        self_key = await self.get_e2ee_self_key_data(my_mid)
+        is_self = from_ == my_mid
+        self_key_id = sender_key_id if is_self else receiver_key_id
+        self_key = await self.get_e2ee_self_key_data_by_key_id(self_key_id)
+        if self_key is None:
+            logger.debug("[E2EE.decrypt] Self key %s not found; falling back to latest", self_key_id)
+            self_key = await self.get_e2ee_self_key_data(my_mid)
         priv_key = b64decode(self_key["privKey"])
 
         if to_type in ("USER", 0):

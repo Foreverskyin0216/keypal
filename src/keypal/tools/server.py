@@ -291,12 +291,6 @@ async def _send_image_url(args: dict) -> dict:
     if client is None:
         return _error("Bound message has no client handle.")
 
-    if _is_square(event):
-        # Square OBS uploads aren't wired yet — the OBS module currently
-        # builds Talk-shaped paths only (see linepy/obs/obs.py). Bail
-        # explicitly so Claude doesn't silently no-op.
-        return _error("Sending images in Square chats is not yet supported.")
-
     import httpx
 
     try:
@@ -320,17 +314,29 @@ async def _send_image_url(args: dict) -> dict:
     filename = f"image.{ext}"
 
     try:
-        await client.base.obs.upload_talk_image(
-            to=_talk_recipient(event),
-            data=data,
-            filename=filename,
-            e2ee=False,
-        )
-        if caption:
-            await client.base.talk.send_message(
-                to=_talk_recipient(event),
-                text=caption,
+        if _is_square(event):
+            await client.base.square.send_image(
+                square_chat_mid=event.square_chat_mid,
+                data=data,
+                filename=filename,
             )
+            if caption:
+                await client.base.square.send_message(
+                    square_chat_mid=event.square_chat_mid,
+                    text=caption,
+                )
+        else:
+            await client.base.obs.upload_talk_image(
+                to=_talk_recipient(event),
+                data=data,
+                filename=filename,
+                e2ee=False,
+            )
+            if caption:
+                await client.base.talk.send_message(
+                    to=_talk_recipient(event),
+                    text=caption,
+                )
     except Exception as e:
         logger.exception("send_image_url failed for chat %s", ctx.chat_id)
         return _error(f"send_image_url failed: {e}")
@@ -552,8 +558,8 @@ KEYPAL_LINE_TOOL_SPECS: tuple[LineToolSpec, ...] = (
             "chat. Use for sharing imagery you found via WebSearch / WebFetch or "
             "any other publicly-reachable URL. caption is optional — LINE has no "
             "native caption for images, so a non-empty caption is sent as a "
-            "follow-up text message. Max 5MB. Square sends are not yet supported "
-            "and will return an error."
+            "follow-up text message. Max 5MB. Square images are uploaded in "
+            "reqseq mode and cannot be threaded as a reply."
         ),
         parameters={"url": str, "caption": str},
         handler=_send_image_url,
