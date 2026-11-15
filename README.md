@@ -35,6 +35,88 @@ make run               # Start bot (foreground)
 | `ENABLE_GIT` | No | `false` | Enable `/git` command for commit/push management |
 | `LOG_LEVEL` | No | `INFO` | Logging level |
 
+### Chat profiles
+
+Every chat gets an auto-generated profile. You do **not** write per-chat
+profiles; set only these global defaults:
+
+| Variable | Default | Values / notes |
+|----------|---------|----------------|
+| `PROFILE_BOT_ROLE` | `個人助理` | Free text. Short role line used by the profile and triage prompt. |
+| `PROFILE_LANGUAGE` | `繁體中文` | Free text. Language line in the profile. |
+| `PROFILE_POLICY_DM` | `always` | `always` / `proactive` / `balanced` / `reserved`. |
+| `PROFILE_POLICY_GROUP` | `balanced` | Same values. Applies to Talk groups and rooms. |
+| `PROFILE_POLICY_SQUARE` | `balanced` | Same values. Applies to Squares and threads. |
+| `PROFILE_SUMMARY_MAX_CHARS` | `300` | Maximum characters for the AI-maintained summary. |
+| `PROFILE_EPOCH_MESSAGES` | `30` | Messages between summary updates after the first one. |
+
+#### Policy values
+
+| Value | Behavior |
+|-------|----------|
+| `always` | Every non-direct message invokes the main agent. Use with care. |
+| `proactive` | Non-direct messages go through triage; the bot leans toward joining. |
+| `balanced` | Non-direct messages go through triage; reply only when the gate says yes. |
+| `reserved` | Non-direct messages are ignored; only DM, @-mention, or reply-to-bot trigger. |
+
+Unknown policy values behave like `balanced`. Direct messages, @-mentions,
+and replies to the bot always bypass the policy gate.
+
+#### Per-chat profile fields
+
+These fields are derived automatically and are not user-editable:
+
+| Field | Source / notes |
+|-------|----------------|
+| `chat_id` | DM partner MID, group/room MID, or Square chat MID. |
+| `channel` | `line` today. |
+| `chat_type` | `dm`, `group`, `room`, `square`, or `thread`. |
+| `title` | Chat title when available. |
+| `bot_role` | Global `PROFILE_BOT_ROLE`. |
+| `language` | Global `PROFILE_LANGUAGE`. |
+| `member_count` | Count only. Populated after `list_chat_members` is called. |
+| `roster_digest` | Internal hash used to detect membership changes. Never rendered. |
+| `summary` | AI-maintained via the `update_chat_profile` tool; bounded by `PROFILE_SUMMARY_MAX_CHARS`. |
+| `version`, `messages_since_summary`, `updated_at` | Store metadata. |
+
+Member names are **never** stored in the profile. This keeps the block a
+constant size regardless of group size. Call `list_chat_members` when names
+are needed.
+
+Rendered profile block:
+
+```text
+[Chat profile]
+channel: line
+chat_type: group
+bot_role: 個人助理
+members: 127
+policy: balanced
+summary: 固定週末爬山；最近在討論合歡山路線。
+```
+
+### Staged triage
+
+Non-direct group/Square messages can be classified by a cheap
+OpenAI-compatible model before the main agent is invoked:
+
+| Variable | Default | Notes |
+|----------|---------|-------|
+| `TRIAGE_ENABLED` | `false` | Enable the staged reply gate. |
+| `TRIAGE_BASE_URL` | `https://api.deepseek.com` | OpenAI-compatible base URL, or a LiteLLM proxy. |
+| `TRIAGE_API_KEY` | — | Required when triage is enabled. |
+| `TRIAGE_MODEL` | `deepseek-flash` | Model alias used for the gate. |
+| `TRIAGE_TIMEOUT_SECONDS` | `10` | Request timeout. |
+| `TRIAGE_MAX_TOKENS` | `4` | Output cap; the gate only needs `true` or `false`. |
+| `TRIAGE_TEMPERATURE` | `0` | Sampling temperature. |
+| `TRIAGE_DISABLE_THINKING` | `true` | Sends `thinking: disabled` for DeepSeek. |
+| `TRIAGE_MAX_CALLS_PER_MINUTE` | `12` | Per-chat triage budget. |
+| `TRIAGE_COOLDOWN_SECONDS` | `30` | Quiet period after a positive decision. |
+| `TRIAGE_RECENT_MESSAGES` | `20` | Recent messages included in the triage prompt. |
+
+Direct messages, @-mentions, and replies to the bot bypass triage. If triage
+is disabled or has no API key, non-direct group messages stay silent.
+
 ## Commands
 
 | Command | Description |
