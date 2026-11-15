@@ -18,6 +18,7 @@ def create_chat_service(
     allowed_tools: list[str] | None = None,
     enable_keypal_line_tools: bool = False,
     enable_bashkit: bool = False,
+    enable_file_send: bool = False,
 ) -> ChatBackend:
     """Build the chat backend for the configured harness.
 
@@ -37,6 +38,7 @@ def create_chat_service(
             allowed_tools=allowed_tools,
             enable_keypal_line_tools=enable_keypal_line_tools,
             enable_bashkit=enable_bashkit,
+            enable_file_send=enable_file_send,
         )
 
     if harness not in ("", "claude"):
@@ -51,4 +53,5 @@ def create_chat_service(
         allowed_tools=allowed_tools,
         enable_keypal_line_tools=enable_keypal_line_tools,
         enable_bashkit=enable_bashkit,
+        enable_file_send=enable_file_send,
     )

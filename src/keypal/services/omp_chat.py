@@ -28,7 +28,7 @@ from keypal.tools.bashkit_tool import (
     BASHKIT_TOOL_NAME,
     run_bashkit,
 )
-from keypal.tools.message_tools import MESSAGE_TOOL_SPECS
+from keypal.tools.message_tools import MESSAGE_TOOL_SPECS, SEND_FILE_TOOL
 from keypal.tools.schedule_tools import SCHEDULE_TOOL_SPECS
 from keypal.tools.server import KEYPAL_LINE_TOOL_SPECS
 
@@ -124,6 +124,7 @@ class OmpChatService:
         allowed_tools: list[str] | None = None,
         enable_keypal_line_tools: bool = False,
         enable_bashkit: bool = False,
+        enable_file_send: bool = False,
     ) -> None:
         self._system_prompt = system_prompt
         self._session_prefix = session_prefix
@@ -178,6 +179,7 @@ class OmpChatService:
                 load_mode="essential",
             )
             for spec in MESSAGE_TOOL_SPECS
+            if enable_file_send or spec.name != SEND_FILE_TOOL
         )
         # Host tools are registered after startup via set_host_tools and
         # enabled automatically; --tools only accepts built-in names.
@@ -248,7 +250,7 @@ class OmpChatService:
         if ack.get("agentInvoked") is False:
             # Slash commands and other locally-handled prompts do not run the
             # agent. Their output is not part of the chat transcript yet.
-            return "..."
+            return ""
 
         while True:
             try:
@@ -319,7 +321,7 @@ class OmpChatService:
                 await self._handle_ui_request(user_id, event, client)
 
         await self._record_usage(user_id, client)
-        return accumulated.strip() or "..."
+        return accumulated.strip()
 
     async def _handle_ui_request(self, user_id: int, request: dict[str, Any], client: OmpRpcClient) -> None:
         method = request.get("method")

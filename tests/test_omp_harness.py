@@ -177,6 +177,14 @@ def test_bashkit_host_tool_registered() -> None:
     assert "bashkit" in {tool.name for tool in service._host_tools}
 
 
+def test_file_send_tool_is_gated() -> None:
+    off = OmpChatService(system_prompt="test")
+    assert "send_file" not in {tool.name for tool in off._host_tools}
+
+    on = OmpChatService(system_prompt="test", enable_file_send=True)
+    assert "send_file" in {tool.name for tool in on._host_tools}
+
+
 async def test_host_tool_call_returns_result(monkeypatch) -> None:
     async def handler(args):
         return f"echo:{args['message']}"

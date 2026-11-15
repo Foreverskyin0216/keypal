@@ -7,7 +7,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import Application, ContextTypes, MessageHandler, filters
 
 from keypal.channels.telegram import chat_service
-from keypal.services.base import DraftCallback, FileCallback, KeepAliveCallback
+from keypal.services.base import DraftCallback, KeepAliveCallback
 from keypal.services.outbox import ScheduledItem
 from keypal.services.queue import MessageQueue
 from keypal.services.safety import danger_gate
@@ -70,51 +70,6 @@ def _make_approval_sender(bot: object, chat_id: int):  # noqa: ANN201
     return sender
 
 
-_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
-_RELEVANT_PREFIXES = tuple(str(Path.home() / d) for d in ("prototypes", "uploads", "schedules"))
-
-
-def _check_file(file_path: str) -> tuple[bool, str, str]:
-    """Check if a file should be sent (sync, runs in thread)."""
-    import os
-
-    if not os.path.isfile(file_path):
-        return False, "", ""
-    if os.path.getsize(file_path) > 50 * 1024 * 1024:
-        return False, "", ""
-    if not file_path.startswith(_RELEVANT_PREFIXES):
-        return False, "", ""
-    ext = os.path.splitext(file_path)[1].lower()
-    name = os.path.basename(file_path)
-    return True, ext, name
-
-
-def _read_file(file_path: str) -> bytes:
-    """Read file contents (sync, runs in thread)."""
-    with open(file_path, "rb") as f:
-        return f.read()
-
-
-def _make_file_callback(bot: object, chat_id: int) -> FileCallback:
-    """Create a file callback that sends files written by Claude to the user."""
-    import asyncio
-
-    async def on_file(file_path: str) -> None:
-        ok, ext, name = await asyncio.to_thread(_check_file, file_path)
-        if not ok:
-            return
-        try:
-            data = await asyncio.to_thread(_read_file, file_path)
-            if ext in _IMAGE_EXTENSIONS:
-                await bot.send_photo(chat_id=chat_id, photo=data)  # type: ignore[attr-defined]
-            else:
-                await bot.send_document(chat_id=chat_id, document=data, filename=name)  # type: ignore[attr-defined]
-        except Exception:
-            logger.debug("Failed to send file %s", file_path, exc_info=True)
-
-    return on_file
-
-
 reply_lock = asyncio.Lock()
 
 
@@ -123,7 +78,6 @@ async def _chat_handler(
     message: str,
     chat_id: int | None = None,
     on_draft: DraftCallback | None = None,
-    on_file: FileCallback | None = None,
     on_keepalive: KeepAliveCallback | None = None,
 ) -> str:
     """Queue-compatible handler that forwards to ChatService."""
@@ -143,7 +97,6 @@ async def _chat_handler(
                 user_id,
                 message,
                 on_draft=on_draft,
-                on_file=on_file,
                 on_keepalive=on_keepalive,
             )
         finally:
@@ -159,7 +112,6 @@ message_queue = MessageQueue(handler=_chat_handler)
 async def run_scheduled_prompt(item: ScheduledItem) -> str:
     """Run an agent turn for a scheduled prompt and return its text."""
     from keypal.channels.telegram import get_bot
-    from keypal.channels.telegram.sender import TelegramSender
 
     bot = get_bot()
     if bot is None:
@@ -167,13 +119,9 @@ async def run_scheduled_prompt(item: ScheduledItem) -> str:
 
     user_id = int(item.user_id)
     chat_id = int(item.chat_id)
-    sender = TelegramSender(bot)
 
     async def on_keepalive() -> None:
         await bot.send_chat_action(chat_id=chat_id, action="typing")
-
-    async def on_file(path: str) -> None:
-        await sender.send_file(str(chat_id), path, item.metadata)
 
     danger_gate.set_sender(user_id, _make_approval_sender(bot, chat_id))
     try:
@@ -181,7 +129,6 @@ async def run_scheduled_prompt(item: ScheduledItem) -> str:
             user_id,
             item.payload,
             chat_id=chat_id,
-            on_file=on_file,
             on_keepalive=on_keepalive,
         )
     finally:
@@ -203,7 +150,6 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         text = f"Modify the scheduled task '{name}' (current: {pending.get('description', '')}). User says: {text}"
 
     on_draft = _make_draft_callback(context.bot, chat_id)
-    on_file = _make_file_callback(context.bot, chat_id)
 
     async def on_keepalive() -> None:
         await context.bot.send_chat_action(chat_id=chat_id, action="typing")
@@ -217,7 +163,6 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             text,
             chat_id=chat_id,
             on_draft=on_draft,
-            on_file=on_file,
             on_keepalive=on_keepalive,
         )
         if response:
@@ -251,7 +196,6 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     message = f"[User uploaded an image to {file_path}{caption_part}]. You can view it with the Read tool."
 
     on_draft = _make_draft_callback(context.bot, chat_id)
-    on_file = _make_file_callback(context.bot, chat_id)
 
     async def on_keepalive() -> None:
         await context.bot.send_chat_action(chat_id=chat_id, action="typing")
@@ -265,7 +209,6 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             message,
             chat_id=chat_id,
             on_draft=on_draft,
-            on_file=on_file,
             on_keepalive=on_keepalive,
         )
         if response:
@@ -300,7 +243,6 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     message = f"[User uploaded a file: {file_path} ({mime}, {size} bytes){caption_part}]. Read it with the Read tool."
 
     on_draft = _make_draft_callback(context.bot, chat_id)
-    on_file = _make_file_callback(context.bot, chat_id)
 
     async def on_keepalive() -> None:
         await context.bot.send_chat_action(chat_id=chat_id, action="typing")
@@ -314,7 +256,6 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             message,
             chat_id=chat_id,
             on_draft=on_draft,
-            on_file=on_file,
             on_keepalive=on_keepalive,
         )
         if response:

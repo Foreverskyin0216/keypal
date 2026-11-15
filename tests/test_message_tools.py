@@ -2,19 +2,30 @@
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
+from keypal.tools import message_tools
 from keypal.tools.context import ChannelContext
-from keypal.tools.message_tools import no_reply, send_message
+from keypal.tools.message_tools import no_reply, send_file, send_message
 from keypal.tools.server import set_active_ctx
 
 
 class FakeBot:
     def __init__(self) -> None:
         self.messages: list[tuple[int, str]] = []
+        self.documents: list[tuple[int, str, bytes]] = []
+        self.photos: list[tuple[int, str, bytes]] = []
 
     async def send_message(self, chat_id: int, text: str) -> None:
         self.messages.append((chat_id, text))
+
+    async def send_document(self, chat_id: int, document) -> None:
+        self.documents.append((chat_id, document.name, document.getvalue()))
+
+    async def send_photo(self, chat_id: int, photo) -> None:
+        self.photos.append((chat_id, photo.name, photo.getvalue()))
 
 
 class FakeTalk:
@@ -158,6 +169,24 @@ async def test_telegram_handler_suppresses_on_no_reply(monkeypatch) -> None:
     assert bot.messages == []
 
 
+async def test_telegram_handler_is_silent_on_empty_response(monkeypatch) -> None:
+    from keypal.channels.telegram.handlers import messages as tg_messages
+
+    bot = FakeBot()
+    monkeypatch.setattr("keypal.channels.telegram.get_bot", lambda: bot)
+
+    class FakeService:
+        async def reply(self, user_id, message, **_kwargs):
+            return ""
+
+    monkeypatch.setattr(tg_messages, "chat_service", FakeService())
+
+    result = await tg_messages._chat_handler(1, "hi", chat_id=123)
+
+    assert result == ""
+    assert bot.messages == []
+
+
 async def test_line_handler_suppresses_final_text(monkeypatch) -> None:
     from keypal.channels.line.handlers import messages as line_messages
 
@@ -206,3 +235,53 @@ async def test_line_handler_suppresses_on_no_reply(monkeypatch) -> None:
 
     assert result == ""
     assert client.base.talk.messages == []
+
+
+async def test_send_file_telegram(monkeypatch, tmp_path) -> None:
+    file = tmp_path / "note.txt"
+    await asyncio.to_thread(file.write_text, "hello")
+    monkeypatch.setattr(message_tools, "_ALLOWED_FILE_ROOTS", (tmp_path,))
+    bot = FakeBot()
+    monkeypatch.setattr("keypal.channels.telegram.get_bot", lambda: bot)
+    ctx = ChannelContext(channel="telegram", chat_id="123", user_id="456")
+    set_active_ctx(ctx)
+
+    result = await send_file({"path": str(file)})
+
+    assert result.get("is_error") is not True
+    assert bot.documents == [(123, "note.txt", b"hello")]
+    assert ctx.sent_messages == 0
+
+
+async def test_send_file_rejects_outside_roots(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(message_tools, "_ALLOWED_FILE_ROOTS", (tmp_path,))
+    ctx = ChannelContext(channel="telegram", chat_id="123", user_id="456")
+    set_active_ctx(ctx)
+
+    result = await send_file({"path": "/etc/passwd"})
+
+    assert result["is_error"] is True
+
+
+async def test_send_file_rejects_line() -> None:
+    ctx = ChannelContext(
+        channel="line",
+        chat_id="c_group",
+        user_id="u_sender",
+        raw=FakeLineGroup(),
+    )
+    set_active_ctx(ctx)
+
+    result = await send_file({"path": "/tmp/note.txt"})
+
+    assert result["is_error"] is True
+
+
+async def test_send_file_rejects_missing(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(message_tools, "_ALLOWED_FILE_ROOTS", (tmp_path,))
+    ctx = ChannelContext(channel="telegram", chat_id="123", user_id="456")
+    set_active_ctx(ctx)
+
+    result = await send_file({"path": str(tmp_path / "missing.txt")})
+
+    assert result["is_error"] is True

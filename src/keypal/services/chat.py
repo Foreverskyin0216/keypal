@@ -104,6 +104,7 @@ class ChatService:
         allowed_tools: list[str] | None = None,
         enable_keypal_line_tools: bool = False,
         enable_bashkit: bool = False,
+        enable_file_send: bool = False,
     ) -> None:
         self._system_prompt = system_prompt
         self._session_prefix = session_prefix
@@ -116,6 +117,7 @@ class ChatService:
         # react_to_message tool). Off by default so Telegram doesn't see it.
         self._enable_keypal_line_tools = enable_keypal_line_tools
         self._enable_bashkit = enable_bashkit
+        self._enable_file_send = enable_file_send
         self._client: ClaudeSDKClient | None = None
         self._session_ids: dict[int, str] = {}  # user_id -> UUID session id
         self._usage: dict[int, UsageStats] = {}  # user_id -> usage stats
@@ -216,7 +218,7 @@ class ChatService:
         from keypal.tools.schedule_tools import build_schedule_mcp_server
 
         mcp["keypal_schedule"] = build_schedule_mcp_server()
-        mcp["keypal_message"] = build_message_mcp_server()
+        mcp["keypal_message"] = build_message_mcp_server(include_file=self._enable_file_send)
         options = ClaudeAgentOptions(
             system_prompt=self._system_prompt,
             model=self._model,
@@ -392,7 +394,7 @@ class ChatService:
                 self._usage[user_id].record(cost)
 
         result = accumulated.strip()
-        return result or "..."
+        return result
 
     def get_usage(self, user_id: int) -> UsageStats:
         """Get usage stats for a user."""
