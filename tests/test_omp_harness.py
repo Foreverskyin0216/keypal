@@ -164,6 +164,11 @@ def test_line_host_tools_registered() -> None:
     assert "react_to_message" not in service._allowed_tools
 
 
+def test_bashkit_host_tool_registered() -> None:
+    service = OmpChatService(system_prompt="test", enable_bashkit=True)
+    assert "bashkit" in {tool.name for tool in service._host_tools}
+
+
 async def test_host_tool_call_returns_result(monkeypatch) -> None:
     async def handler(args):
         return f"echo:{args['message']}"

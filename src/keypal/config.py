@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     line_password: str = ""
     line_bot_name: str = "香草"  # Persona name used in the LINE system prompt
     allowed_line_users: str = ""  # Comma-separated LINE MIDs, empty = allow all
+    line_enable_bashkit: bool = False  # Opt-in sandboxed bashkit tool for LINE
+    line_bashkit_dms_only: bool = True  # Refuse bashkit in groups/rooms/Squares
+    line_bashkit_rate_limit: int = 10  # Max bashkit calls per user per minute
     # Comma-separated tool names the LINE channel is permitted to use.
     # Default locks the channel to web search / fetch only — group members are
     # not the bot owner, so granting Bash/Read/Write etc. would expose the host.

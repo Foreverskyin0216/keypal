@@ -22,6 +22,12 @@ from keypal.services.base import DRAFT_UPDATE_INTERVAL, UsageStats
 from keypal.services.omp_rpc import HostTool, OmpRpcClient, OmpRpcError
 from keypal.services.safety import _check_dangerous, danger_gate
 from keypal.services.status import tool_status
+from keypal.tools.bashkit_tool import (
+    BASHKIT_TOOL_DESCRIPTION,
+    BASHKIT_TOOL_JSON_SCHEMA,
+    BASHKIT_TOOL_NAME,
+    run_bashkit,
+)
 from keypal.tools.server import KEYPAL_LINE_TOOL_SPECS
 
 logger = logging.getLogger(__name__)
@@ -115,6 +121,7 @@ class OmpChatService:
         model: str = "",
         allowed_tools: list[str] | None = None,
         enable_keypal_line_tools: bool = False,
+        enable_bashkit: bool = False,
     ) -> None:
         self._system_prompt = system_prompt
         self._session_prefix = session_prefix
@@ -123,9 +130,10 @@ class OmpChatService:
         self._model = settings.omp_model
         self._allowed_tools = _normalize_tools(allowed_tools)
         self._enable_keypal_line_tools = enable_keypal_line_tools
-        self._host_tools: tuple[HostTool, ...] = ()
+        self._enable_bashkit = enable_bashkit
+        host_tools: list[HostTool] = []
         if enable_keypal_line_tools:
-            self._host_tools = tuple(
+            host_tools.extend(
                 HostTool(
                     name=spec.name,
                     description=spec.description,
@@ -136,8 +144,20 @@ class OmpChatService:
                 )
                 for spec in KEYPAL_LINE_TOOL_SPECS
             )
-            # Host tools are registered after startup via set_host_tools and
-            # enabled automatically; --tools only accepts built-in names.
+        if enable_bashkit:
+            host_tools.append(
+                HostTool(
+                    name=BASHKIT_TOOL_NAME,
+                    description=BASHKIT_TOOL_DESCRIPTION,
+                    parameters=BASHKIT_TOOL_JSON_SCHEMA,
+                    handler=run_bashkit,
+                    label=BASHKIT_TOOL_NAME,
+                    load_mode="essential",
+                )
+            )
+        # Host tools are registered after startup via set_host_tools and
+        # enabled automatically; --tools only accepts built-in names.
+        self._host_tools = tuple(host_tools)
         self._clients: dict[int, OmpRpcClient] = {}
         self._usage: dict[int, UsageStats] = {}
         self._last_cost: dict[int, float] = {}

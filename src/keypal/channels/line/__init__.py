@@ -8,6 +8,7 @@ from keypal.channels.line.prompt import render as _render_line_prompt
 from keypal.config import settings
 from keypal.services.base import ChatBackend
 from keypal.services.factory import create_chat_service
+from keypal.tools.bashkit_tool import BASHKIT_PROMPT_ADDON
 
 if TYPE_CHECKING:
     from linepy.client.client import Client
@@ -30,23 +31,39 @@ _registry_text: dict[str, ChatBackend] = {}
 _registry_image: dict[str, ChatBackend] = {}
 
 
+def _line_prompt() -> str:
+    prompt = _render_line_prompt(settings.line_bot_name)
+    if settings.line_enable_bashkit:
+        prompt += BASHKIT_PROMPT_ADDON
+    return prompt
+
+
+def _line_allowed_tools() -> list[str] | None:
+    tools = settings.line_allowed_tool_list
+    if tools is not None and settings.line_enable_bashkit:
+        tools = [*tools, "mcp__keypal_line__bashkit"]
+    return tools
+
+
 def _make_text_service(chat_id: str) -> ChatBackend:
     return create_chat_service(
-        system_prompt=_render_line_prompt(settings.line_bot_name),
+        system_prompt=_line_prompt(),
         session_prefix=f"line-{chat_id[:12]}",
         model=settings.line_claude_model or "sonnet",
-        allowed_tools=settings.line_allowed_tool_list,
+        allowed_tools=_line_allowed_tools(),
         enable_keypal_line_tools=True,
+        enable_bashkit=settings.line_enable_bashkit,
     )
 
 
 def _make_image_service(chat_id: str) -> ChatBackend:
     return create_chat_service(
-        system_prompt=_render_line_prompt(settings.line_bot_name),
+        system_prompt=_line_prompt(),
         session_prefix=f"line-img-{chat_id[:12]}",
         model=settings.line_image_claude_model or "sonnet",
-        allowed_tools=settings.line_allowed_tool_list,
+        allowed_tools=_line_allowed_tools(),
         enable_keypal_line_tools=True,
+        enable_bashkit=settings.line_enable_bashkit,
     )
 
 

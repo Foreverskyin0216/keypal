@@ -103,6 +103,7 @@ class ChatService:
         model: str = "",
         allowed_tools: list[str] | None = None,
         enable_keypal_line_tools: bool = False,
+        enable_bashkit: bool = False,
     ) -> None:
         self._system_prompt = system_prompt
         self._session_prefix = session_prefix
@@ -114,6 +115,7 @@ class ChatService:
         # Register the in-proc keypal_line MCP server (currently exposes the
         # react_to_message tool). Off by default so Telegram doesn't see it.
         self._enable_keypal_line_tools = enable_keypal_line_tools
+        self._enable_bashkit = enable_bashkit
         self._client: ClaudeSDKClient | None = None
         self._session_ids: dict[int, str] = {}  # user_id -> UUID session id
         self._usage: dict[int, UsageStats] = {}  # user_id -> usage stats
@@ -208,7 +210,7 @@ class ChatService:
         if self._enable_keypal_line_tools:
             from keypal.tools.server import build_keypal_mcp_server
 
-            mcp["keypal_line"] = build_keypal_mcp_server()
+            mcp["keypal_line"] = build_keypal_mcp_server(include_bashkit=self._enable_bashkit)
         options = ClaudeAgentOptions(
             system_prompt=self._system_prompt,
             model=self._model,

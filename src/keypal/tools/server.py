@@ -24,6 +24,12 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
+from keypal.tools.bashkit_tool import (
+    BASHKIT_TOOL_DESCRIPTION,
+    BASHKIT_TOOL_NAME,
+    BASHKIT_TOOL_PARAMS,
+    run_bashkit,
+)
 from keypal.tools.context import ChannelContext, NoChannelContextError, current
 
 logger = logging.getLogger(__name__)
@@ -581,14 +587,14 @@ KEYPAL_LINE_TOOL_SPECS: tuple[LineToolSpec, ...] = (
 # --- Server registration --------------------------------------------------
 
 
-def build_keypal_mcp_server():
+def build_keypal_mcp_server(include_bashkit: bool = False):
     """Construct the in-proc SDK MCP server config for keypal-line tools."""
     from claude_agent_sdk import create_sdk_mcp_server, tool
 
-    return create_sdk_mcp_server(
-        name="keypal_line",
-        tools=[tool(spec.name, spec.description, spec.parameters)(spec.handler) for spec in KEYPAL_LINE_TOOL_SPECS],
-    )
+    tools = [tool(spec.name, spec.description, spec.parameters)(spec.handler) for spec in KEYPAL_LINE_TOOL_SPECS]
+    if include_bashkit:
+        tools.append(tool(BASHKIT_TOOL_NAME, BASHKIT_TOOL_DESCRIPTION, BASHKIT_TOOL_PARAMS)(run_bashkit))
+    return create_sdk_mcp_server(name="keypal_line", tools=tools)
 
 
 # Public tool names — channels add these to their allowed_tools allowlist.

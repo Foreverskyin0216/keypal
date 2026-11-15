@@ -157,6 +157,9 @@ make lint
 | `LINE_PASSWORD` | If `ENABLE_LINE` | — | LINE account password |
 | `LINE_BOT_NAME` | No | `香草` | Persona name used in the LINE system prompt |
 | `ALLOWED_LINE_USERS` | No | — | Comma-separated LINE MIDs (empty = allow all, with warning) |
+| `LINE_ENABLE_BASHKIT` | No | `false` | Enable the sandboxed bashkit tool for LINE |
+| `LINE_BASHKIT_DMS_ONLY` | No | `true` | Refuse bashkit in groups/rooms/Squares |
+| `LINE_BASHKIT_RATE_LIMIT` | No | `10` | Max bashkit calls per user per minute |
 | `LINE_CLAUDE_MODEL` | No | — | Override model for LINE (empty = use `CLAUDE_MODEL`) |
 | `LINE_ALLOWED_TOOLS` | No | `WebSearch,WebFetch` | Comma-separated tool allowlist for LINE. Default locks the channel to safe tools (no Bash/Read/Write) since LINE groups expose the bot to non-owner users. Set to empty string to lift the restriction. |
 
