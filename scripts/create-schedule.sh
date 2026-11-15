@@ -11,6 +11,10 @@
 #   script-path   Path to the script to execute
 #   description   Optional human-readable description of what the task does
 #
+# Watchdog is automatically enabled for all schedules.
+# On failure, a Telegram notification is sent via watchdog.sh.
+# To disable: set KEYPAL_NO_WATCHDOG=1 before calling this script.
+#
 # Output: JSON with status and details
 #
 
@@ -24,6 +28,7 @@ DESC="${4:-}"
 REGISTRY="${HOME}/schedules/registry.json"
 LOG_DIR="${HOME}/schedules/logs"
 CRON_TAG="# keypal:${NAME}"
+WATCHDOG="${HOME}/.claude/scripts/watchdog.sh"
 
 result() {
   jq -n \
@@ -54,9 +59,16 @@ if [ "$EXISTS" != "null" ]; then
   result "error" "Schedule '$NAME' already exists. Use update-schedule.sh to modify."
 fi
 
-# Add to crontab
+# Build cron command — wrap with watchdog unless opted out
 LOG_FILE="${LOG_DIR}/${NAME}.log"
-CRON_LINE="${CRON} ${SCRIPT} >> ${LOG_FILE} 2>&1 ${CRON_TAG}"
+
+if [ "${KEYPAL_NO_WATCHDOG:-}" = "1" ] || [ ! -x "$WATCHDOG" ]; then
+  CRON_CMD="${SCRIPT}"
+else
+  CRON_CMD="${WATCHDOG} --name ${NAME} --notify ${SCRIPT}"
+fi
+
+CRON_LINE="${CRON} ${CRON_CMD} >> ${LOG_FILE} 2>&1 ${CRON_TAG}"
 
 # Append to crontab (preserve existing entries)
 (crontab -l 2>/dev/null || true; echo "$CRON_LINE") | crontab -
@@ -67,4 +79,4 @@ UPDATED=$(jq --arg n "$NAME" --arg c "$CRON" --arg s "$SCRIPT" --arg d "$DESC" '
 ' "$REGISTRY")
 echo "$UPDATED" > "$REGISTRY"
 
-result "ok" "Schedule '$NAME' created (${CRON})" "$CRON" "$SCRIPT"
+result "ok" "Schedule '$NAME' created (${CRON}) with watchdog" "$CRON" "$SCRIPT"
