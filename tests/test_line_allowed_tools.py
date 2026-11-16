@@ -36,7 +36,7 @@ def test_default_locks_to_safe_tool_set(monkeypatch):
         "mcp__keypal_line__list_chat_members",
         "mcp__keypal_line__update_chat_profile",
         "mcp__keypal_line__update_emotion",
-        "mcp__keypal_line__open_thread_on_message",
+        "mcp__keypal_line__open_thread",
     ]
 
 

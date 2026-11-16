@@ -1,6 +1,6 @@
 """Tests for Square thread support: SquareMessage thread_mid extraction,
 SquareMessage.reply auto-routing through send_thread_message when in a
-thread, and the open_thread_on_message MCP tool.
+thread, and the open_thread MCP tool.
 
 These exercise pure-Python paths against fakes so we don't need real
 LINE traffic.
@@ -10,10 +10,8 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock
 
-import pytest
-
 from keypal.tools.context import ChannelContext, bind
-from keypal.tools.server import _open_thread_on_message
+from keypal.tools.server import _open_thread
 from linepy.client.client import SquareMessage
 
 # --- SquareMessage.thread_mid extraction ----------------------------------
@@ -82,7 +80,7 @@ def test_square_chat_mid_uses_override_when_set():
 
 class _FakeSquareSvc:
     def __init__(self):
-        self.send_message = AsyncMock(return_value={"ok": True})
+        self.send_message = AsyncMock(return_value={1: {1: {4: "root-msg"}}})
         self.send_thread_message = AsyncMock(return_value={"ok": True})
         self.get_thread_mid = AsyncMock(return_value={1: "thread-NEW"})
 
@@ -123,7 +121,7 @@ async def test_reply_outside_thread_uses_send_message():
     client.base.square.send_thread_message.assert_not_awaited()
 
 
-# --- open_thread_on_message MCP tool --------------------------------------
+# --- open_thread MCP tool --------------------------------------------------
 
 
 class _FakeSquareEvent:
@@ -144,69 +142,35 @@ def _call(tool, args):
     return tool(args)
 
 
-async def test_open_thread_defaults_to_quoted_message():
-    """When the user @-mentions the bot in a reply, the TARGET is the quoted
-    message — not the @-mention itself. Read relatedMessageId off the inner
-    Message struct (field 21) for the default.
-    """
-    event = _FakeSquareEvent(msg_id="msg-the-mention", chat_mid="m_chatX")
-    # Simulate raw structure of a Square message that's a reply: inner
-    # Message field 21 carries the quoted (target) message id.
-    event.raw = {1: {21: "msg-quoted-target"}}
+async def test_open_thread_sends_root_then_opens_thread():
+    event = _FakeSquareEvent(chat_mid="m_chatX")
     with bind(_line_ctx(event)):
-        result = await _call(_open_thread_on_message, {"text": "split this off"})
+        result = await _call(_open_thread, {"text": "let's discuss"})
 
     assert result.get("is_error") is None
     sq = event._client.base.square
-    # Thread is anchored on the QUOTED message, not the @-mention.
-    sq.get_thread_mid.assert_awaited_once_with(chat_mid="m_chatX", message_id="msg-quoted-target")
+    sq.send_message.assert_awaited_once_with(square_chat_mid="m_chatX", text="let's discuss")
+    sq.get_thread_mid.assert_awaited_once_with(chat_mid="m_chatX", message_id="root-msg")
+    sq.send_thread_message.assert_not_awaited()
+    assert "root-msg" in result["content"][0]["text"]
+    assert "thread-NEW" in result["content"][0]["text"]
 
 
-async def test_open_thread_on_current_message():
-    event = _FakeSquareEvent(msg_id="msg-anchor", chat_mid="m_chatX")
-    with bind(_line_ctx(event)):
-        result = await _call(_open_thread_on_message, {"text": "let's discuss"})
-
-    assert result.get("is_error") is None
-    sq = event._client.base.square
-    sq.get_thread_mid.assert_awaited_once_with(chat_mid="m_chatX", message_id="msg-anchor")
-    sq.send_thread_message.assert_awaited_once()
-    call = sq.send_thread_message.await_args
-    assert call.kwargs["chat_mid"] == "m_chatX"
-    assert call.kwargs["thread_mid"] == "thread-NEW"
-    assert call.kwargs["text"] == "let's discuss"
-    # related_message_id must point at the anchor message — i.e. the message
-    # the thread was opened on. Server rejects 400 generic without it.
-    assert call.kwargs["related_message_id"] == "msg-anchor"
-
-
-async def test_open_thread_with_explicit_message_id():
-    event = _FakeSquareEvent(msg_id="msg-current")
-    with bind(_line_ctx(event)):
-        await _call(
-            _open_thread_on_message,
-            {"text": "post here", "message_id": "msg-target"},
-        )
-    sq = event._client.base.square
-    sq.get_thread_mid.assert_awaited_once_with(chat_mid="m_chat", message_id="msg-target")
-
-
-async def test_open_thread_string_keyed_response():
+async def test_open_thread_string_keyed_thread_response():
     event = _FakeSquareEvent()
     event._client.base.square.get_thread_mid = AsyncMock(return_value={"threadMid": "thread-STR"})
     with bind(_line_ctx(event)):
-        result = await _call(_open_thread_on_message, {"text": "x"})
+        result = await _call(_open_thread, {"text": "x"})
     assert result.get("is_error") is None
-    call = event._client.base.square.send_thread_message.await_args
-    assert call.kwargs["thread_mid"] == "thread-STR"
+    assert "thread-STR" in result["content"][0]["text"]
 
 
 async def test_open_thread_rejects_empty_text():
     event = _FakeSquareEvent()
     with bind(_line_ctx(event)):
-        result = await _call(_open_thread_on_message, {"text": "   "})
+        result = await _call(_open_thread, {"text": "   "})
     assert result.get("is_error") is True
-    event._client.base.square.get_thread_mid.assert_not_awaited()
+    event._client.base.square.send_message.assert_not_awaited()
 
 
 async def test_open_thread_rejected_outside_square():
@@ -224,37 +188,32 @@ async def test_open_thread_rejected_outside_square():
         },
     )()
     with bind(ChannelContext(channel="line", chat_id="c_group", user_id="u_alice", raw=talk_event)):
-        result = await _call(_open_thread_on_message, {"text": "x"})
+        result = await _call(_open_thread, {"text": "x"})
     assert result.get("is_error") is True
     assert "Square-only" in result["content"][0]["text"]
+
+
+async def test_open_thread_handles_missing_root_id():
+    event = _FakeSquareEvent()
+    event._client.base.square.send_message = AsyncMock(return_value={})
+    with bind(_line_ctx(event)):
+        result = await _call(_open_thread, {"text": "x"})
+    assert result.get("is_error") is True
+    event._client.base.square.get_thread_mid.assert_not_awaited()
 
 
 async def test_open_thread_handles_empty_thread_mid_response():
     event = _FakeSquareEvent()
     event._client.base.square.get_thread_mid = AsyncMock(return_value={})
     with bind(_line_ctx(event)):
-        result = await _call(_open_thread_on_message, {"text": "x"})
+        result = await _call(_open_thread, {"text": "x"})
     assert result.get("is_error") is True
     event._client.base.square.send_thread_message.assert_not_awaited()
 
 
 async def test_open_thread_unbound_context_rejected():
-    result = await _call(_open_thread_on_message, {"text": "x"})
+    result = await _call(_open_thread, {"text": "x"})
     assert result.get("is_error") is True
-
-
-@pytest.mark.parametrize(
-    "args",
-    [
-        {"text": "x", "message_id": ""},  # empty message_id falls back to current
-    ],
-)
-async def test_open_thread_empty_message_id_falls_back_to_current(args):
-    event = _FakeSquareEvent(msg_id="msg-current-id")
-    with bind(_line_ctx(event)):
-        await _call(_open_thread_on_message, args)
-    call = event._client.base.square.get_thread_mid.await_args
-    assert call.kwargs["message_id"] == "msg-current-id"
 
 
 # --- thrift-payload regression for send_thread_message --------------------

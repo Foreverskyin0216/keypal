@@ -566,34 +566,35 @@ def _square_thread_mid_from_response(result: object) -> str:
     return result.get(1) or result.get("threadMid") or ""
 
 
-async def _open_thread_on_message(args: dict) -> dict:
+def _extract_sent_square_message_id(result: object) -> str:
+    """Extract the created message id from a Square sendMessage response.
+
+    SendMessageResponse(field 1) → SquareMessage(field 1) → Message(field 4).
+    """
+    if not isinstance(result, dict):
+        return ""
+    sq = result.get(1) or result.get("createdSquareMessage")
+    if not isinstance(sq, dict):
+        return ""
+    msg = sq.get(1) or sq.get("message")
+    if not isinstance(msg, dict):
+        return ""
+    return str(msg.get(4) or msg.get("id") or "")
+
+
+async def _open_thread(args: dict) -> dict:
+    """Send a new root message, then open a Square thread on it."""
     ctx = _line_ctx()
     if isinstance(ctx, dict):
         return ctx
 
     event = ctx.raw
     if not _is_square(event):
-        return _error("open_thread_on_message is Square-only.")
+        return _error("open_thread is Square-only.")
 
-    text = args.get("text") or ""
-    if not text.strip():
+    text = str(args.get("text", "")).strip()
+    if not text:
         return _error("text is required and must be non-empty.")
-
-    message_id = args.get("message_id") or ""
-    if not message_id:
-        # When the user @-mentions the bot inside a reply ("open a thread on
-        # this" while quoting), the TARGET they mean is the quoted message,
-        # not the @-mention itself. Read relatedMessageId from the inner
-        # Message struct (field 21). Fall back to event.id only if there's
-        # no quote.
-        raw = getattr(event, "raw", None) or {}
-        inner = raw.get(1) or raw.get("message") or {}
-        if isinstance(inner, dict):
-            message_id = inner.get(21) or inner.get("relatedMessageId") or ""
-        if not message_id:
-            message_id = getattr(event, "id", "") or ""
-        if not message_id:
-            return _error("Could not resolve message_id from current context.")
 
     chat_mid = event.square_chat_mid
     client = getattr(event, "_client", None)
@@ -601,57 +602,31 @@ async def _open_thread_on_message(args: dict) -> dict:
         return _error("Bound message has no client handle.")
 
     try:
-        thread_resp = await client.base.square.get_thread_mid(chat_mid=chat_mid, message_id=message_id)
+        sent = await client.base.square.send_message(square_chat_mid=chat_mid, text=text)
     except Exception as e:
-        logger.exception("get_thread_mid failed for chat %s msg %s", chat_mid, message_id)
-        return _error(f"get_thread_mid failed: {e}")
+        logger.exception("open_thread root message failed for chat %s", chat_mid)
+        return _error(f"open_thread root message failed: {e}")
+
+    root_id = _extract_sent_square_message_id(sent)
+    if not root_id:
+        return _error("Sent the root message but could not read its message id.")
+
+    try:
+        thread_resp = await client.base.square.get_thread_mid(chat_mid=chat_mid, message_id=root_id)
+    except Exception as e:
+        logger.exception("get_thread_mid failed for chat %s msg %s", chat_mid, root_id)
+        return _error(f"Root message {root_id} was sent, but get_thread_mid failed: {e}")
 
     thread_mid = _square_thread_mid_from_response(thread_resp)
     if not thread_mid:
-        return _error("Server did not return a thread_mid.")
+        return _error(f"Root message {root_id} was sent, but the server did not return a thread_mid.")
 
-    try:
-        # related_message_id is the anchor message id (the message the thread
-        # was opened on). The relatedMessageServiceCode + REPLY relationType
-        # are added inside send_thread_message.
-        sent = await client.base.square.send_thread_message(
-            chat_mid=chat_mid,
-            thread_mid=thread_mid,
-            text=text,
-            related_message_id=message_id,
-        )
-    except Exception as e:
-        logger.exception("send_thread_message failed for thread %s", thread_mid)
-        return _error(f"send_thread_message failed: {e}")
+    # The root message is a bot message; record it so replies to it are
+    # recognized by trigger.py's reply-to-bot path.
+    from keypal.channels.line.trigger import record_bot_message
 
-    # Record the bot's thread-opening message id so a user reply inside the
-    # thread is recognized by trigger.py's reply-to-bot path. Without this,
-    # in-thread replies to bot would silently no-op (no @-mention, no match).
-    sent_id = _extract_sent_thread_message_id(sent)
-    if sent_id:
-        from keypal.channels.line.trigger import record_bot_message
-
-        record_bot_message(chat_mid, sent_id)
-
-    return _ok(f"Opened thread {thread_mid} on message {message_id} and posted reply.")
-
-
-def _extract_sent_thread_message_id(reply_result: object) -> str:
-    """Pull the new message id out of a SendSquareThreadMessageResponse.
-
-    Response shape: createdThreadMessage(field 1) → SquareMessage → message
-    (field 1) → Message → id (field 4). Tolerate both int- and string-keyed
-    parses.
-    """
-    if not isinstance(reply_result, dict):
-        return ""
-    sq = reply_result.get(1) or reply_result.get("createdThreadMessage")
-    if not isinstance(sq, dict):
-        return ""
-    msg = sq.get(1) or sq.get("message")
-    if not isinstance(msg, dict):
-        return ""
-    return msg.get(4) or msg.get("id") or ""
+    record_bot_message(chat_mid, root_id)
+    return _ok(f"Sent root message {root_id} and opened thread {thread_mid}.")
 
 
 # --- Tool specifications ---------------------------------------------------
@@ -778,18 +753,16 @@ KEYPAL_LINE_TOOL_SPECS: tuple[LineToolSpec, ...] = (
         required=("event",),
     ),
     LineToolSpec(
-        name="open_thread_on_message",
+        name="open_thread",
         description=(
-            "Open (or get) a Square thread anchored to a message and post the "
-            "first reply into it. Use when the user asks you to spin off a sub-"
-            "discussion below a specific message — e.g. 'open a thread on this' "
-            "while quoting a target. message_id is optional: when omitted the "
-            "tool defaults to the QUOTED message id if the user replied to one, "
-            "else to the @-mention message itself. text is the post body. "
-            "Square (OpenChat) only — Talk groups don't have threads."
+            "Open a Square thread by first sending a new message as its root/main "
+            "message. text is the root message content; the bot posts it to the "
+            "main chat, then opens a thread anchored to that new message. Use only "
+            "when the user explicitly asks to open a thread. Square (OpenChat) "
+            "only — Talk groups don't have threads."
         ),
-        parameters={"text": str, "message_id": str},
-        handler=_open_thread_on_message,
+        parameters={"text": str},
+        handler=_open_thread,
         required=("text",),
     ),
 )
@@ -819,4 +792,4 @@ DELETE_NOTE_TOOL_NAME = "mcp__keypal_line__delete_note"
 LIST_CHAT_MEMBERS_TOOL_NAME = "mcp__keypal_line__list_chat_members"
 UPDATE_CHAT_PROFILE_TOOL_NAME = "mcp__keypal_line__update_chat_profile"
 UPDATE_EMOTION_TOOL_NAME = "mcp__keypal_line__update_emotion"
-OPEN_THREAD_TOOL_NAME = "mcp__keypal_line__open_thread_on_message"
+OPEN_THREAD_TOOL_NAME = "mcp__keypal_line__open_thread"

@@ -160,7 +160,7 @@ def test_line_host_tools_registered() -> None:
         "react_note",
         "delete_note",
         "list_chat_members",
-        "open_thread_on_message",
+        "open_thread",
     } <= names
     assert {
         "schedule_message",

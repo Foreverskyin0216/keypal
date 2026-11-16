@@ -130,7 +130,7 @@ def format_recent_prefix(
     body = "\n".join(lines)
     return (
         "[Recent messages in this chat — newest last. Reference by id when "
-        "calling react_to_message or open_thread_on_message.]\n"
+        "calling react_to_message or open_thread.]\n"
         f"{body}\n"
         "[End recent messages]\n\n"
     )
