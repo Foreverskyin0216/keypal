@@ -369,12 +369,49 @@ async def _list_chat_members(args: dict) -> dict:
 
 # --- Note / 記事本 ---------------------------------------------------------
 
+_NOTE_LIKE_TYPES = {
+    1: "1001",  # love
+    2: "1003",  # like / good
+    3: "1002",  # haha / funny
+    4: "1004",  # wow / amazing
+    5: "1006",  # sad
+}
+
+
+async def _resolve_note_target() -> tuple[dict | None, Any, str]:
+    """Resolve the current chat's Note home (group/room MID or Square MID)."""
+    ctx = _line_ctx()
+    if isinstance(ctx, dict):
+        return ctx, None, ""
+
+    event = ctx.raw
+    client = getattr(event, "_client", None)
+    if client is None:
+        return _error("Bound message has no client handle."), None, ""
+
+    try:
+        if _is_square(event):
+            response = await client.base.square.get_square_chat(event.square_chat_mid)
+            square_chat = response.get(1) or response.get("squareChat") or {}
+            home_id = square_chat.get(2) or square_chat.get("squareMid") or ""
+            if not home_id:
+                return _error("Could not resolve the Square MID for this chat."), client, ""
+            return None, client, str(home_id)
+        to_type = getattr(event, "to_type", 0)
+        if to_type not in (1, 2):  # ROOM / GROUP
+            return _error("Notes are only available in Talk groups/rooms and Squares."), client, ""
+        return None, client, str(getattr(event, "to_mid", "") or "")
+    except Exception as e:
+        logger.exception("note target resolution failed for chat %s", ctx.chat_id)
+        return _error(f"note target resolution failed: {e}"), client, ""
+
 
 async def _create_note(args: dict) -> dict:
     """Create a Note post in the current Talk group/room or Square."""
-    ctx = _line_ctx()
-    if isinstance(ctx, dict):
-        return ctx
+    error, client, home_id = await _resolve_note_target()
+    if error is not None:
+        return error
+    assert client is not None
 
     text = str(args.get("text", "")).strip()
     if not text:
@@ -382,32 +419,10 @@ async def _create_note(args: dict) -> dict:
     if len(text) > 2000:
         return _error("text exceeds 2000 characters")
 
-    event = ctx.raw
-    client = getattr(event, "_client", None)
-    if client is None:
-        return _error("Bound message has no client handle.")
-
-    home_id = ""
-    try:
-        if _is_square(event):
-            response = await client.base.square.get_square_chat(event.square_chat_mid)
-            square_chat = response.get(1) or response.get("squareChat") or {}
-            home_id = square_chat.get(2) or square_chat.get("squareMid") or ""
-            if not home_id:
-                return _error("Could not resolve the Square MID for this chat.")
-        else:
-            to_type = getattr(event, "to_type", 0)
-            if to_type not in (1, 2):  # ROOM / GROUP
-                return _error("Notes are only available in Talk groups/rooms and Squares.")
-            home_id = getattr(event, "to_mid", "") or ""
-    except Exception as e:
-        logger.exception("create_note failed to resolve home for chat %s", ctx.chat_id)
-        return _error(f"create_note failed: {e}")
-
     try:
         result = await client.base.timeline.create_note_post(home_id, text)
     except Exception as e:
-        logger.exception("create_note failed for chat %s", ctx.chat_id)
+        logger.exception("create_note failed for %s", home_id)
         return _error(f"create_note failed: {e}")
 
     post_id = ""
@@ -417,6 +432,76 @@ async def _create_note(args: dict) -> dict:
             post_id = str(raw.get("postId") or raw.get("postID") or "")
     suffix = f" (post {post_id})" if post_id else ""
     return _ok(f"Created note in {home_id}{suffix}.")
+
+
+async def _list_notes(args: dict) -> dict:
+    """List Note posts in the current chat."""
+    error, client, home_id = await _resolve_note_target()
+    if error is not None:
+        return error
+    assert client is not None
+    try:
+        result = await client.base.timeline.list_note_posts(home_id)
+    except Exception as e:
+        logger.exception("list_notes failed for %s", home_id)
+        return _error(f"list_notes failed: {e}")
+    return _ok(_json.dumps(result, ensure_ascii=False))
+
+
+async def _read_note(args: dict) -> dict:
+    """Read one Note post."""
+    error, client, home_id = await _resolve_note_target()
+    if error is not None:
+        return error
+    assert client is not None
+    post_id = str(args.get("post_id", "")).strip()
+    if not post_id:
+        return _error("post_id is required")
+    try:
+        result = await client.base.timeline.get_note_post(home_id, post_id)
+    except Exception as e:
+        logger.exception("read_note failed for %s/%s", home_id, post_id)
+        return _error(f"read_note failed: {e}")
+    return _ok(_json.dumps(result, ensure_ascii=False))
+
+
+async def _react_note(args: dict) -> dict:
+    """React to a Note post."""
+    error, client, home_id = await _resolve_note_target()
+    if error is not None:
+        return error
+    assert client is not None
+
+    post_id = str(args.get("post_id", "")).strip()
+    if not post_id:
+        return _error("post_id is required")
+    reaction_type = args.get("reaction_type")
+    if not isinstance(reaction_type, int) or reaction_type not in _NOTE_LIKE_TYPES:
+        return _error("reaction_type must be one of: 1=love, 2=like, 3=haha, 4=wow, 5=sad")
+
+    try:
+        await client.base.timeline.react_note_post(home_id, post_id, _NOTE_LIKE_TYPES[reaction_type])
+    except Exception as e:
+        logger.exception("react_note failed for %s/%s", home_id, post_id)
+        return _error(f"react_note failed: {e}")
+    return _ok(f"Reacted to note {post_id}.")
+
+
+async def _delete_note(args: dict) -> dict:
+    """Delete a Note post."""
+    error, client, home_id = await _resolve_note_target()
+    if error is not None:
+        return error
+    assert client is not None
+    post_id = str(args.get("post_id", "")).strip()
+    if not post_id:
+        return _error("post_id is required")
+    try:
+        await client.base.timeline.delete_note_post(home_id, post_id)
+    except Exception as e:
+        logger.exception("delete_note failed for %s/%s", home_id, post_id)
+        return _error(f"delete_note failed: {e}")
+    return _ok(f"Deleted note {post_id}.")
 
 
 # --- Chat profile ----------------------------------------------------------
@@ -612,6 +697,50 @@ KEYPAL_LINE_TOOL_SPECS: tuple[LineToolSpec, ...] = (
         required=("text",),
     ),
     LineToolSpec(
+        name="list_notes",
+        description=(
+            "List Note posts in the current Talk group/room or Square. Use this "
+            "first when the user asks what is in the chat's Note or when you need "
+            "a post_id for read_note / react_note / delete_note. DMs are not "
+            "supported. Returns the raw Note list JSON. LINE-only."
+        ),
+        parameters={},
+        handler=_list_notes,
+    ),
+    LineToolSpec(
+        name="read_note",
+        description=(
+            "Read one Note post in the current Talk group/room or Square by "
+            "post_id. Use list_notes first if you do not know the id. DMs are not "
+            "supported. Returns the raw Note JSON. LINE-only."
+        ),
+        parameters={"post_id": str},
+        handler=_read_note,
+        required=("post_id",),
+    ),
+    LineToolSpec(
+        name="react_note",
+        description=(
+            "React to a Note post in the current Talk group/room or Square. "
+            "reaction_type: 1=love, 2=like, 3=haha, 4=wow, 5=sad. DMs are not "
+            "supported. LINE-only."
+        ),
+        parameters={"post_id": str, "reaction_type": int},
+        handler=_react_note,
+        required=("post_id", "reaction_type"),
+    ),
+    LineToolSpec(
+        name="delete_note",
+        description=(
+            "Delete a Note post in the current Talk group/room or Square. Use only "
+            "when the user explicitly asks to delete that Note. post_id is required. "
+            "DMs are not supported. LINE-only."
+        ),
+        parameters={"post_id": str},
+        handler=_delete_note,
+        required=("post_id",),
+    ),
+    LineToolSpec(
         name="list_chat_members",
         description=(
             "List the participants in the current chat as JSON: "
@@ -683,6 +812,10 @@ def build_keypal_mcp_server(include_bashkit: bool = False):
 REACT_TOOL_NAME = "mcp__keypal_line__react_to_message"
 SEND_WHALE_IMAGE_TOOL_NAME = "mcp__keypal_line__send_whale_image"
 CREATE_NOTE_TOOL_NAME = "mcp__keypal_line__create_note"
+LIST_NOTES_TOOL_NAME = "mcp__keypal_line__list_notes"
+READ_NOTE_TOOL_NAME = "mcp__keypal_line__read_note"
+REACT_NOTE_TOOL_NAME = "mcp__keypal_line__react_note"
+DELETE_NOTE_TOOL_NAME = "mcp__keypal_line__delete_note"
 LIST_CHAT_MEMBERS_TOOL_NAME = "mcp__keypal_line__list_chat_members"
 UPDATE_CHAT_PROFILE_TOOL_NAME = "mcp__keypal_line__update_chat_profile"
 UPDATE_EMOTION_TOOL_NAME = "mcp__keypal_line__update_emotion"

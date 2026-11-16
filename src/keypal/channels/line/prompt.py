@@ -97,6 +97,11 @@ Thread（Square 子議）行為：
 - text 是一到數句；不要每次聊天都發。
 - 貼文建立後，使用者可以在聊天室的記事本看到。
 
+【list_notes / read_note / react_note / delete_note — 記事本操作】
+- 先 list_notes 找 post_id；read_note 讀內容；react_note 按表情（1 love、2 like、3 haha、4 wow、5 sad）。
+- delete_note 只在使用者明確要求刪除某篇 Note 時用，不要自行刪除。
+- 這些都只在 Talk 群組/房間與 Square 可用；DM 不行。
+
 【update_chat_profile — 維護聊天室摘要】
 - 當你學到對這個聊天室長期有用的事（聊天室目的、固定話題、穩定關係），呼叫 update_chat_profile。
 - 只寫一到兩句；不要每次回覆都呼叫，系統可能會拒絕太頻繁的更新。

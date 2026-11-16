@@ -31,8 +31,14 @@ class _FakeHTTP:
         self.status_code = status_code
         self.calls: list[dict] = []
 
-    async def post(self, url: str, headers: dict[str, str], content: str) -> _FakeResponse:
-        self.calls.append({"url": url, "headers": headers, "content": content})
+    async def request(
+        self,
+        method: str,
+        url: str,
+        headers: dict[str, str],
+        content: str | None = None,
+    ) -> _FakeResponse:
+        self.calls.append({"method": method, "url": url, "headers": headers, "content": content})
         return _FakeResponse(self.data, self.status_code)
 
 
@@ -108,3 +114,60 @@ async def test_create_note_post_raises_on_error_code() -> None:
 
     with pytest.raises(InternalError, match="nope"):
         await service.create_note_post("c_group", "hello")
+
+
+# Note operations
+
+
+async def test_get_note_post_uses_get_and_post_id() -> None:
+    fake = _FakeHTTP({"code": 0, "result": {"postId": "p1", "text": "hello"}})
+    service = TimelineService(_client(), http_client=fake)  # type: ignore[arg-type]
+
+    await service.get_note_post("c_group", "p1")
+
+    call = fake.calls[0]
+    assert call["method"] == "GET"
+    assert call["url"] == ("https://legy.line-apps.com/mh/api/v57/post/get.json?homeId=c_group&postId=p1")
+    assert call["headers"]["x-lhm"] == "GET"
+    assert call["content"] is None
+
+
+async def test_list_note_posts_uses_talkroom_source() -> None:
+    fake = _FakeHTTP({"code": 0, "result": {"posts": []}})
+    service = TimelineService(_client(), http_client=fake)  # type: ignore[arg-type]
+
+    await service.list_note_posts("s_square")
+
+    call = fake.calls[0]
+    assert call["method"] == "GET"
+    assert call["url"] == (
+        "https://legy.line-apps.com/sn/api/v57/post/list.json"
+        "?homeId=s_square&sourceType=TALKROOM&likeLimit=0&commentLimit=0"
+    )
+    assert call["headers"]["x-lhm"] == "GET"
+
+
+async def test_delete_note_post_posts_with_get_lhm() -> None:
+    fake = _FakeHTTP({"code": 0})
+    service = TimelineService(_client(), http_client=fake)  # type: ignore[arg-type]
+
+    await service.delete_note_post("c_group", "p1")
+
+    call = fake.calls[0]
+    assert call["method"] == "POST"
+    assert call["url"] == ("https://legy.line-apps.com/mh/api/v57/post/delete.json?homeId=c_group&postId=p1")
+    assert call["headers"]["x-lhm"] == "GET"
+
+
+async def test_react_note_post_sends_like_type() -> None:
+    fake = _FakeHTTP({"code": 0})
+    service = TimelineService(_client(), http_client=fake)  # type: ignore[arg-type]
+
+    await service.react_note_post("c_group", "p1", "1001")
+
+    call = fake.calls[0]
+    assert call["method"] == "POST"
+    assert call["url"] == ("https://legy.line-apps.com/ext/note/nt/api/v57/like/create.json?homeId=c_group")
+    assert call["headers"]["x-lhm"] == "POST"
+    body = json.loads(call["content"])
+    assert body == {"sourceType": "TIMELINE", "likeType": "1001", "contentId": "p1"}

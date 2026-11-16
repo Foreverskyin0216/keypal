@@ -220,6 +220,14 @@ over 5 MB are rejected.
 DMs are not supported. The tool uses the timeline channel token and the same
 `post/create.json` path as linejs. Text is capped at 2000 characters.
 
+| Tool | Purpose |
+|------|---------|
+| `create_note` | Create a text Note post. |
+| `list_notes` | List Note posts and find `post_id` values. |
+| `read_note` | Read one Note post by `post_id`. |
+| `react_note` | React with 1=love, 2=like, 3=haha, 4=wow, 5=sad. |
+| `delete_note` | Delete one Note post by `post_id`; use only on explicit request. |
+
 | Chat type | Note home |
 |-----------|-----------|
 | Talk group/room | `c...` / `r...` chat MID |
