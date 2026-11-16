@@ -214,6 +214,18 @@ image tool.
 Only direct children of the folder are eligible; path traversal and files
 over 5 MB are rejected.
 
+### Chat notes
+
+`create_note` creates a Note post in the current Talk group/room or Square.
+DMs are not supported. The tool uses the timeline channel token and the same
+`post/create.json` path as linejs. Text is capped at 2000 characters.
+
+| Chat type | Note home |
+|-----------|-----------|
+| Talk group/room | `c...` / `r...` chat MID |
+| Square | the Square MID (`s...`), resolved from the Square chat |
+| DM | not supported |
+
 ## Commands
 
 | Command | Description |

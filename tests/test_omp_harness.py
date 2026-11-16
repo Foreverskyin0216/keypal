@@ -154,6 +154,7 @@ def test_line_host_tools_registered() -> None:
     assert {
         "react_to_message",
         "send_whale_image",
+        "create_note",
         "list_chat_members",
         "open_thread_on_message",
     } <= names

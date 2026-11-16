@@ -367,6 +367,58 @@ async def _list_chat_members(args: dict) -> dict:
     return _ok(_json.dumps(members, ensure_ascii=False))
 
 
+# --- Note / 記事本 ---------------------------------------------------------
+
+
+async def _create_note(args: dict) -> dict:
+    """Create a Note post in the current Talk group/room or Square."""
+    ctx = _line_ctx()
+    if isinstance(ctx, dict):
+        return ctx
+
+    text = str(args.get("text", "")).strip()
+    if not text:
+        return _error("text is required")
+    if len(text) > 2000:
+        return _error("text exceeds 2000 characters")
+
+    event = ctx.raw
+    client = getattr(event, "_client", None)
+    if client is None:
+        return _error("Bound message has no client handle.")
+
+    home_id = ""
+    try:
+        if _is_square(event):
+            response = await client.base.square.get_square_chat(event.square_chat_mid)
+            square_chat = response.get(1) or response.get("squareChat") or {}
+            home_id = square_chat.get(2) or square_chat.get("squareMid") or ""
+            if not home_id:
+                return _error("Could not resolve the Square MID for this chat.")
+        else:
+            to_type = getattr(event, "to_type", 0)
+            if to_type not in (1, 2):  # ROOM / GROUP
+                return _error("Notes are only available in Talk groups/rooms and Squares.")
+            home_id = getattr(event, "to_mid", "") or ""
+    except Exception as e:
+        logger.exception("create_note failed to resolve home for chat %s", ctx.chat_id)
+        return _error(f"create_note failed: {e}")
+
+    try:
+        result = await client.base.timeline.create_note_post(home_id, text)
+    except Exception as e:
+        logger.exception("create_note failed for chat %s", ctx.chat_id)
+        return _error(f"create_note failed: {e}")
+
+    post_id = ""
+    if isinstance(result, dict):
+        raw = result.get("result")
+        if isinstance(raw, dict):
+            post_id = str(raw.get("postId") or raw.get("postID") or "")
+    suffix = f" (post {post_id})" if post_id else ""
+    return _ok(f"Created note in {home_id}{suffix}.")
+
+
 # --- Chat profile ----------------------------------------------------------
 
 
@@ -548,6 +600,18 @@ KEYPAL_LINE_TOOL_SPECS: tuple[LineToolSpec, ...] = (
         required=("name",),
     ),
     LineToolSpec(
+        name="create_note",
+        description=(
+            "Create a Note post in the current Talk group/room or Square. Use only "
+            "when the user explicitly asks to write something to the chat's Note "
+            "(記事本). DMs are not supported. text is the post body, max 2000 "
+            "characters. LINE-only."
+        ),
+        parameters={"text": str},
+        handler=_create_note,
+        required=("text",),
+    ),
+    LineToolSpec(
         name="list_chat_members",
         description=(
             "List the participants in the current chat as JSON: "
@@ -618,6 +682,7 @@ def build_keypal_mcp_server(include_bashkit: bool = False):
 # Public tool names — channels add these to their allowed_tools allowlist.
 REACT_TOOL_NAME = "mcp__keypal_line__react_to_message"
 SEND_WHALE_IMAGE_TOOL_NAME = "mcp__keypal_line__send_whale_image"
+CREATE_NOTE_TOOL_NAME = "mcp__keypal_line__create_note"
 LIST_CHAT_MEMBERS_TOOL_NAME = "mcp__keypal_line__list_chat_members"
 UPDATE_CHAT_PROFILE_TOOL_NAME = "mcp__keypal_line__update_chat_profile"
 UPDATE_EMOTION_TOOL_NAME = "mcp__keypal_line__update_emotion"

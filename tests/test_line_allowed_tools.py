@@ -28,6 +28,7 @@ def test_default_locks_to_safe_tool_set(monkeypatch):
         "WebFetch",
         "mcp__keypal_line__react_to_message",
         "mcp__keypal_line__send_whale_image",
+        "mcp__keypal_line__create_note",
         "mcp__keypal_line__list_chat_members",
         "mcp__keypal_line__update_chat_profile",
         "mcp__keypal_line__update_emotion",

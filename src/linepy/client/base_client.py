@@ -13,8 +13,10 @@ if TYPE_CHECKING:
     from ..e2ee import E2EE
     from ..obs import OBS
     from ..services.auth import AuthService
+    from ..services.channel import ChannelService
     from ..services.square import SquareService
     from ..services.talk import TalkService
+    from ..services.timeline import TimelineService
     from .login import Login
 
 
@@ -156,6 +158,8 @@ class BaseClient(TypedEventEmitter):
     _talk_service: Any = None
     _square_service: Any = None
     _auth_service: Any = None
+    _channel_service: Any = None
+    _timeline_service: Any = None
     _e2ee: Any = None
     _obs: Any = None
     _login: Any = None
@@ -186,6 +190,24 @@ class BaseClient(TypedEventEmitter):
 
             self._auth_service = AuthService(self)
         return self._auth_service
+
+    @property
+    def channel(self) -> "ChannelService":
+        """Get the Channel service."""
+        if self._channel_service is None:
+            from ..services.channel import ChannelService
+
+            self._channel_service = ChannelService(self)
+        return self._channel_service
+
+    @property
+    def timeline(self) -> "TimelineService":
+        """Get the Timeline / Note service."""
+        if self._timeline_service is None:
+            from ..services.timeline import TimelineService
+
+            self._timeline_service = TimelineService(self)
+        return self._timeline_service
 
     @property
     def e2ee(self) -> "E2EE":
