@@ -28,6 +28,7 @@ from keypal.channels.line import (
     pick_chat_service,
     reset_chat_services,
 )
+from keypal.channels.line.images import render_catalog
 from keypal.channels.line.inbound_cache import (
     InboundRecord,
     format_recent_prefix,
@@ -322,6 +323,7 @@ async def handle_square_message(event: SquareMessage) -> None:
         if settings.emotion_enabled
         else ""
     )
+    image_catalog = render_catalog()
 
     quote_prefix, attachments = await _resolve_quote(related, square_chat_mid)
     # Inject recent untriggered messages so Claude can see what was said in
@@ -331,6 +333,7 @@ async def handle_square_message(event: SquareMessage) -> None:
     # alone is opaque. Falls back to mid if no display name is available.
     full_text = (
         rhythm_text
+        + image_catalog
         + profile_prefix(profile)
         + recent_prefix
         + quote_prefix

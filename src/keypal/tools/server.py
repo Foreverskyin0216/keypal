@@ -9,8 +9,7 @@ the same task.
 The tools published from this server:
 
   - react_to_message: emoji reaction (LINE 1–6)
-  - send_sticker:     send a built-in LINE sticker
-  - send_image_url:   download an image URL and forward it
+  - send_whale_image: send a local reaction image from the whale catalog
   - list_chat_members: enumerate participants in the current chat
 
 All tools refuse if the bound channel isn't "line".
@@ -63,8 +62,8 @@ class LineToolSpec:
 # ContextVar bind() doesn't propagate into the SDK's MCP-dispatch task: the
 # SDK's task group is started during connect() and its child tasks inherit
 # whatever bind was active at THAT moment, not at tool-call time. Result: every
-# tool call read the same first-ever-bound context, so e.g. send_sticker sent
-# every reply to the Square that hosted the bot's very first turn.
+# tool call read the same first-ever-bound context, so e.g. send_whale_image
+# sent every reply to the Square that hosted the bot's very first turn.
 #
 # Fix: chat_service writes the live ChannelContext into _ACTIVE_CTX before
 # each query() and clears it after. _ACTIVE_CTX is module-level state, visible
@@ -211,114 +210,48 @@ async def _react_to_message(args: dict) -> dict:
     return _ok(f"Reacted to {target_id} with {_REACTION_NAMES[reaction_type]}.")
 
 
-# --- Sticker ---------------------------------------------------------
-
-# Sticker version is a LINE protocol field; "100" is the default the official
-# clients send today. Future-proof by allowing override per call.
-_STKVER_DEFAULT = "100"
+# --- Local reaction images --------------------------------------------
 
 
-async def _send_sticker(args: dict) -> dict:
+_MAX_IMAGE_BYTES = 5 * 1024 * 1024
+
+
+async def _send_whale_image(args: dict) -> dict:
     ctx = _line_ctx()
     if isinstance(ctx, dict):
         return ctx
 
-    package_id = args.get("package_id")
-    sticker_id = args.get("sticker_id")
-    if not isinstance(package_id, int) or not isinstance(sticker_id, int):
-        return _error("package_id and sticker_id must both be integers.")
+    name = str(args.get("name", "")).strip()
+    caption = str(args.get("caption", "") or "")
+    if not name:
+        return _error("name is required; choose one from [Whale images].")
 
-    event = ctx.raw
-    client = getattr(event, "_client", None)
-    if client is None:
-        return _error("Bound message has no client handle.")
+    from keypal.channels.line.images import resolve_image
 
-    metadata = {
-        "STKID": str(sticker_id),
-        "STKPKGID": str(package_id),
-        "STKVER": _STKVER_DEFAULT,
-    }
-    try:
-        if _is_square(event):
-            # If the triggering message lives in a thread, route the sticker
-            # into the same thread instead of the main chat. Otherwise users
-            # see the sticker leak out into the main Square.
-            thread_mid = getattr(event, "thread_mid", "") or ""
-            if thread_mid:
-                await client.base.square.send_thread_message(
-                    chat_mid=event.square_chat_mid,
-                    thread_mid=thread_mid,
-                    content_type=7,  # STICKER
-                    content_metadata=metadata,
-                )
-            else:
-                await client.base.square.send_message(
-                    square_chat_mid=event.square_chat_mid,
-                    content_type=7,
-                    content_metadata=metadata,
-                )
-        else:
-            await client.base.talk.send_message(
-                to=_talk_recipient(event),
-                content_type=7,
-                content_metadata=metadata,
-            )
-    except Exception as e:
-        logger.exception("send_sticker failed for chat %s", ctx.chat_id)
-        return _error(f"send_sticker failed: {e}")
-
-    return _ok(f"Sent sticker {package_id}/{sticker_id}.")
-
-
-# --- Image upload from URL --------------------------------------------
-
-_MAX_IMAGE_BYTES = 5 * 1024 * 1024  # match Anthropic's image upload cap
-_ALLOWED_IMAGE_MIMES = {"image/jpeg", "image/png", "image/gif", "image/webp"}
-
-
-async def _send_image_url(args: dict) -> dict:
-    ctx = _line_ctx()
-    if isinstance(ctx, dict):
-        return ctx
-
-    url = args.get("url") or ""
-    caption = args.get("caption") or ""
-    if not url.startswith(("http://", "https://")):
-        return _error("url must be an http(s) URL.")
-
-    event = ctx.raw
-    client = getattr(event, "_client", None)
-    if client is None:
-        return _error("Bound message has no client handle.")
-
-    import httpx
+    path = resolve_image(name)
+    if path is None:
+        return _error(f"Image not found: {name!r}. Choose a name from [Whale images].")
 
     try:
-        async with httpx.AsyncClient(timeout=30.0) as http:
-            response = await http.get(url)
-            response.raise_for_status()
-    except Exception as e:
-        return _error(f"Failed to download {url}: {e}")
-
-    mime = (response.headers.get("content-type") or "").split(";")[0].strip().lower()
-    if mime and mime not in _ALLOWED_IMAGE_MIMES:
-        return _error(f"URL returned {mime!r}; only {sorted(_ALLOWED_IMAGE_MIMES)} are accepted.")
-    data = response.content
+        data = path.read_bytes()
+    except OSError as e:
+        return _error(f"Failed to read {path.name}: {e}")
+    if not data:
+        return _error(f"{path.name} is empty.")
     if len(data) > _MAX_IMAGE_BYTES:
         return _error(f"Image is {len(data)} bytes, exceeds {_MAX_IMAGE_BYTES} limit.")
-    if not data:
-        return _error("Downloaded file is empty.")
 
-    # Pick a sane filename — LINE shows it on file-type previews.
-    ext = {"image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp"}.get(mime, "jpg")
-    filename = f"image.{ext}"
+    event = ctx.raw
+    client = getattr(event, "_client", None)
+    if client is None:
+        return _error("Bound message has no client handle.")
 
     try:
         if _is_square(event):
             await client.base.square.send_image(
                 square_chat_mid=event.square_chat_mid,
                 data=data,
-                filename=filename,
+                filename=path.name,
             )
             if caption:
                 await client.base.square.send_message(
@@ -329,7 +262,7 @@ async def _send_image_url(args: dict) -> dict:
             await client.base.obs.upload_talk_image(
                 to=_talk_recipient(event),
                 data=data,
-                filename=filename,
+                filename=path.name,
                 e2ee=False,
             )
             if caption:
@@ -338,10 +271,10 @@ async def _send_image_url(args: dict) -> dict:
                     text=caption,
                 )
     except Exception as e:
-        logger.exception("send_image_url failed for chat %s", ctx.chat_id)
-        return _error(f"send_image_url failed: {e}")
+        logger.exception("send_whale_image failed for chat %s", ctx.chat_id)
+        return _error(f"send_whale_image failed: {e}")
 
-    return _ok(f"Sent image ({len(data)} bytes, {mime}).")
+    return _ok(f"Sent image {path.stem}.")
 
 
 # --- List chat members --------------------------------------------------
@@ -602,30 +535,17 @@ KEYPAL_LINE_TOOL_SPECS: tuple[LineToolSpec, ...] = (
         required=("reaction_type",),
     ),
     LineToolSpec(
-        name="send_sticker",
+        name="send_whale_image",
         description=(
-            "Send a LINE sticker to the current chat. Stickers are identified by "
-            "a (package_id, sticker_id) pair from LINE's sticker catalog. "
-            "Useful for richer emotional expression than the 6 reactions. The "
-            "sticker is sent as a new message, not a reaction. LINE-only."
+            "Send one image from the bot's local whale image folder. Use only when "
+            "the current mood or moment clearly matches one of the names in the "
+            "[Whale images] catalog. Pick the exact name; do not send an image every "
+            "turn. caption is optional — LINE has no native caption for images, so "
+            "a non-empty caption is sent as a follow-up text message. LINE-only."
         ),
-        parameters={"package_id": int, "sticker_id": int},
-        handler=_send_sticker,
-        required=("package_id", "sticker_id"),
-    ),
-    LineToolSpec(
-        name="send_image_url",
-        description=(
-            "Download an image from a public URL and send it to the current LINE "
-            "chat. Use for sharing imagery you found via WebSearch / WebFetch or "
-            "any other publicly-reachable URL. caption is optional — LINE has no "
-            "native caption for images, so a non-empty caption is sent as a "
-            "follow-up text message. Max 5MB. Square images are uploaded in "
-            "reqseq mode and cannot be threaded as a reply."
-        ),
-        parameters={"url": str, "caption": str},
-        handler=_send_image_url,
-        required=("url",),
+        parameters={"name": str, "caption": str},
+        handler=_send_whale_image,
+        required=("name",),
     ),
     LineToolSpec(
         name="list_chat_members",
@@ -697,8 +617,7 @@ def build_keypal_mcp_server(include_bashkit: bool = False):
 
 # Public tool names — channels add these to their allowed_tools allowlist.
 REACT_TOOL_NAME = "mcp__keypal_line__react_to_message"
-SEND_STICKER_TOOL_NAME = "mcp__keypal_line__send_sticker"
-SEND_IMAGE_URL_TOOL_NAME = "mcp__keypal_line__send_image_url"
+SEND_WHALE_IMAGE_TOOL_NAME = "mcp__keypal_line__send_whale_image"
 LIST_CHAT_MEMBERS_TOOL_NAME = "mcp__keypal_line__list_chat_members"
 UPDATE_CHAT_PROFILE_TOOL_NAME = "mcp__keypal_line__update_chat_profile"
 UPDATE_EMOTION_TOOL_NAME = "mcp__keypal_line__update_emotion"

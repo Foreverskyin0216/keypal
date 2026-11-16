@@ -153,8 +153,7 @@ def test_line_host_tools_registered() -> None:
     names = {tool.name for tool in service._host_tools}
     assert {
         "react_to_message",
-        "send_sticker",
-        "send_image_url",
+        "send_whale_image",
         "list_chat_members",
         "open_thread_on_message",
     } <= names

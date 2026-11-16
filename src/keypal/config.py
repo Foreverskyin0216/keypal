@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     line_email: str = ""
     line_password: str = ""
     line_bot_name: str = "香草"  # Persona name used in the LINE system prompt
+    line_image_dir: str = "~/Downloads/whale_png"  # Local reaction images; filenames describe when to use them
     allowed_line_users: str = ""  # Comma-separated LINE MIDs, empty = allow all
     # Global profile defaults. Per-chat profiles are auto-generated from chat
     # metadata; these values only supply the role, language, policy, and
@@ -80,8 +81,7 @@ class Settings(BaseSettings):
     line_allowed_tools: str = (
         "WebSearch,WebFetch,"
         "mcp__keypal_line__react_to_message,"
-        "mcp__keypal_line__send_sticker,"
-        "mcp__keypal_line__send_image_url,"
+        "mcp__keypal_line__send_whale_image,"
         "mcp__keypal_line__list_chat_members,"
         "mcp__keypal_line__update_chat_profile,"
         "mcp__keypal_line__update_emotion,"

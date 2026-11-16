@@ -9,6 +9,7 @@ from keypal.channels.line import (
     pick_chat_service,
     reset_chat_services,
 )
+from keypal.channels.line.images import render_catalog
 from keypal.channels.line.inbound_cache import (
     InboundRecord,
     format_recent_prefix,
@@ -294,6 +295,7 @@ async def handle_talk_message(event: TalkMessage) -> None:
         if settings.emotion_enabled
         else ""
     )
+    image_catalog = render_catalog()
 
     quote_prefix, attachments = await _resolve_quote(related, event.to_mid)
     # Inject recent untriggered messages so Claude has context on what was
@@ -301,7 +303,14 @@ async def handle_talk_message(event: TalkMessage) -> None:
     # by id. Skipped for DMs (every message already triggers, no gap).
     recent_prefix = "" if event.to_type == 0 else format_recent_prefix(event.to_mid, exclude_message_id=event.id)
     full_text = (
-        rhythm_text + profile_prefix(profile) + recent_prefix + quote_prefix + emotion_text + render_now() + text
+        rhythm_text
+        + image_catalog
+        + profile_prefix(profile)
+        + recent_prefix
+        + quote_prefix
+        + emotion_text
+        + render_now()
+        + text
     )
 
     channel_ctx = ChannelContext(

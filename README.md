@@ -199,6 +199,21 @@ warmth: 0.50
 The block is placed after the profile and recent messages, before
 `[Now: HH:MM]`, so the stable prefix stays cacheable.
 
+### Reaction images
+
+The LINE bot can send one local reaction image when the moment clearly fits.
+Images live in `LINE_IMAGE_DIR`; each filename is the usage description. The
+prompt includes a `[Whale images]` catalog, and the model calls
+`send_whale_image` with an exact name. There is no sticker tool and no URL
+image tool.
+
+| Variable | Default | Notes |
+|----------|---------|-------|
+| `LINE_IMAGE_DIR` | `~/Downloads/whale_png` | Folder of PNG/JPG/JPEG/WEBP reaction images. |
+
+Only direct children of the folder are eligible; path traversal and files
+over 5 MB are rejected.
+
 ## Commands
 
 | Command | Description |

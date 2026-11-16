@@ -1,10 +1,4 @@
-"""Tests for the new LINE outgoing tools: send_sticker, send_image_url,
-list_chat_members.
-
-Each tool reads the bound ChannelContext and dispatches via the linepy
-Client on the bound event. Tests use stub events + a fake client mirroring
-just the surface the tools touch.
-"""
+"""Tests for LINE outgoing tools: local whale images and member listing."""
 
 from __future__ import annotations
 
@@ -13,14 +7,10 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from keypal.config import settings
+from keypal.tools import server
 from keypal.tools.context import ChannelContext, bind
-from keypal.tools.server import (
-    _list_chat_members,
-    _send_image_url,
-    _send_sticker,
-)
-
-# --- Fakes -----------------------------------------------------------------
+from keypal.tools.server import _list_chat_members, _send_whale_image
 
 
 class _FakeTalkClient:
@@ -34,7 +24,7 @@ class _FakeSquareClient:
     def __init__(self):
         self.base = type("B", (), {})()
         self.base.square = AsyncMock()
-        self.base.talk = AsyncMock()  # not used but kept for parity
+        self.base.talk = AsyncMock()
 
 
 class _FakeTalkEvent:
@@ -66,275 +56,98 @@ def _call(tool, args):
     return tool(args)
 
 
-# --- send_sticker ----------------------------------------------------------
+@pytest.fixture(autouse=True)
+def image_dir(tmp_path, monkeypatch):
+    directory = tmp_path / "whale"
+    directory.mkdir()
+    (directory / "剛吃飽.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 50)
+    (directory / "很開心的時候.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 50)
+    monkeypatch.setattr(settings, "line_image_dir", str(directory))
+    return directory
 
 
-async def test_send_sticker_talk_group():
-    """Group: recipient is the group mid; goes through talk.send_message."""
+# --- send_whale_image ------------------------------------------------------
+
+
+async def test_send_whale_image_talk_group():
     event = _FakeTalkEvent(to_type=2, to_mid="c_group")
     with bind(_line(event)):
-        result = await _call(_send_sticker, {"package_id": 1, "sticker_id": 100})
+        result = await _call(_send_whale_image, {"name": "剛吃飽"})
+
     assert result.get("is_error") is None
-    event._client.base.talk.send_message.assert_awaited_once()
-    call = event._client.base.talk.send_message.await_args
+    call = event._client.base.obs.upload_talk_image.await_args
     assert call.kwargs["to"] == "c_group"
-    assert call.kwargs["content_type"] == 7
-    assert call.kwargs["content_metadata"]["STKID"] == "100"
-    assert call.kwargs["content_metadata"]["STKPKGID"] == "1"
+    assert call.kwargs["filename"] == "剛吃飽.png"
+    assert call.kwargs["data"].startswith(b"\x89PNG")
+    assert call.kwargs["e2ee"] is False
 
 
-async def test_send_sticker_talk_dm_uses_sender_mid():
+async def test_send_whale_image_talk_dm_uses_sender_mid():
     event = _FakeTalkEvent(to_type=0, from_mid="u_alice", to_mid="u_self")
     with bind(_line(event)):
-        await _call(_send_sticker, {"package_id": 2, "sticker_id": 200})
-    call = event._client.base.talk.send_message.await_args
-    # is_my_message=False so the routing returns from_mid
+        await _call(_send_whale_image, {"name": "很開心的時候"})
+
+    call = event._client.base.obs.upload_talk_image.await_args
     assert call.kwargs["to"] == "u_alice"
 
 
-async def test_send_sticker_square_uses_square_chat_mid():
+async def test_send_whale_image_square_uploads_image():
     event = _FakeSquareEvent(square_chat_mid="m_chatX")
     with bind(_line(event)):
-        await _call(_send_sticker, {"package_id": 3, "sticker_id": 300})
-    call = event._client.base.square.send_message.await_args
-    assert call.kwargs["square_chat_mid"] == "m_chatX"
-    assert call.kwargs["content_type"] == 7
-    assert call.kwargs["content_metadata"]["STKID"] == "300"
-
-
-async def test_send_sticker_in_thread_routes_into_thread():
-    """Sticker sent while bound to a thread message must land IN the thread,
-    not leak into the main Square. Pre-fix the bot called send_message which
-    posts to the chat top-level."""
-    event = _FakeSquareEvent(square_chat_mid="m_chatX")
-    event.thread_mid = "t_thread_42"  # mark as in-thread
-    with bind(_line(event)):
-        await _call(_send_sticker, {"package_id": 4, "sticker_id": 400})
-    sq = event._client.base.square
-    sq.send_thread_message.assert_awaited_once()
-    sq.send_message.assert_not_awaited()
-    call = sq.send_thread_message.await_args
-    assert call.kwargs["chat_mid"] == "m_chatX"
-    assert call.kwargs["thread_mid"] == "t_thread_42"
-    assert call.kwargs["content_type"] == 7
-    assert call.kwargs["content_metadata"]["STKID"] == "400"
-
-
-async def test_send_sticker_invalid_args_rejected():
-    event = _FakeTalkEvent()
-    with bind(_line(event)):
-        result = await _call(_send_sticker, {"package_id": "not-int", "sticker_id": 1})
-    assert result.get("is_error") is True
-    event._client.base.talk.send_message.assert_not_awaited()
-
-
-async def test_send_sticker_outside_line_rejected():
-    tg = ChannelContext(channel="telegram", chat_id="x", user_id="y", raw=object())
-    with bind(tg):
-        result = await _call(_send_sticker, {"package_id": 1, "sticker_id": 1})
-    assert result.get("is_error") is True
-
-
-# --- send_image_url --------------------------------------------------------
-
-
-async def test_send_image_url_happy_path(monkeypatch):
-    event = _FakeTalkEvent(to_type=2, to_mid="c_group")
-
-    fake_response = type(
-        "R",
-        (),
-        {
-            "headers": {"content-type": "image/png"},
-            "content": b"\x89PNG" + b"\x00" * 100,
-            "raise_for_status": lambda self: None,
-        },
-    )()
-
-    class _FakeAsyncClient:
-        def __init__(self, *_a, **_kw):
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_a):
-            return False
-
-        async def get(self, _url):
-            return fake_response
-
-    import httpx as _httpx
-
-    monkeypatch.setattr(_httpx, "AsyncClient", _FakeAsyncClient)
-
-    with bind(_line(event)):
-        result = await _call(_send_image_url, {"url": "https://x.test/y.png", "caption": ""})
-
-    assert result.get("is_error") is None
-    event._client.base.obs.upload_talk_image.assert_awaited_once()
-    call = event._client.base.obs.upload_talk_image.await_args
-    assert call.kwargs["to"] == "c_group"
-    assert call.kwargs["filename"].endswith(".png")
-    assert call.kwargs["e2ee"] is False
-    # No caption → no follow-up text
-    event._client.base.talk.send_message.assert_not_awaited()
-
-
-async def test_send_image_url_with_caption_sends_followup(monkeypatch):
-    event = _FakeTalkEvent(to_type=2, to_mid="c_group")
-    fake = type(
-        "R",
-        (),
-        {
-            "headers": {"content-type": "image/jpeg"},
-            "content": b"\xff\xd8\xff" + b"\x00" * 50,
-            "raise_for_status": lambda self: None,
-        },
-    )()
-
-    class _FakeAsyncClient:
-        def __init__(self, *_a, **_kw):
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_a):
-            return False
-
-        async def get(self, _url):
-            return fake
-
-    import httpx as _httpx
-
-    monkeypatch.setattr(_httpx, "AsyncClient", _FakeAsyncClient)
-
-    with bind(_line(event)):
-        await _call(
-            _send_image_url,
-            {"url": "https://x.test/y.jpg", "caption": "look at this"},
-        )
-
-    event._client.base.talk.send_message.assert_awaited_once()
-    call = event._client.base.talk.send_message.await_args
-    assert call.kwargs["text"] == "look at this"
-
-
-async def test_send_image_url_rejects_non_http():
-    event = _FakeTalkEvent()
-    with bind(_line(event)):
-        result = await _call(_send_image_url, {"url": "ftp://x/y.png", "caption": ""})
-    assert result.get("is_error") is True
-    event._client.base.obs.upload_talk_image.assert_not_awaited()
-
-
-async def test_send_image_url_rejects_non_image_mime(monkeypatch):
-    event = _FakeTalkEvent()
-    fake = type(
-        "R",
-        (),
-        {
-            "headers": {"content-type": "text/html"},
-            "content": b"<html/>",
-            "raise_for_status": lambda self: None,
-        },
-    )()
-
-    class _FakeAsyncClient:
-        def __init__(self, *_a, **_kw):
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_a):
-            return False
-
-        async def get(self, _url):
-            return fake
-
-    import httpx as _httpx
-
-    monkeypatch.setattr(_httpx, "AsyncClient", _FakeAsyncClient)
-    with bind(_line(event)):
-        result = await _call(_send_image_url, {"url": "https://x.test/page", "caption": ""})
-    assert result.get("is_error") is True
-
-
-async def test_send_image_url_rejects_oversized(monkeypatch):
-    event = _FakeTalkEvent()
-    fake = type(
-        "R",
-        (),
-        {
-            "headers": {"content-type": "image/png"},
-            "content": b"\x00" * (5 * 1024 * 1024 + 1),
-            "raise_for_status": lambda self: None,
-        },
-    )()
-
-    class _FakeAsyncClient:
-        def __init__(self, *_a, **_kw):
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_a):
-            return False
-
-        async def get(self, _url):
-            return fake
-
-    import httpx as _httpx
-
-    monkeypatch.setattr(_httpx, "AsyncClient", _FakeAsyncClient)
-    with bind(_line(event)):
-        result = await _call(_send_image_url, {"url": "https://x.test/big.png", "caption": ""})
-    assert result.get("is_error") is True
-
-
-async def test_send_image_url_square_uploads_image(monkeypatch):
-    event = _FakeSquareEvent(square_chat_mid="m_chatX")
-    fake = type(
-        "R",
-        (),
-        {
-            "headers": {"content-type": "image/png"},
-            "content": b"\x89PNG" + b"\x00" * 50,
-            "raise_for_status": lambda self: None,
-        },
-    )()
-
-    class _FakeAsyncClient:
-        def __init__(self, *_a, **_kw):
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_a):
-            return False
-
-        async def get(self, _url):
-            return fake
-
-    import httpx as _httpx
-
-    monkeypatch.setattr(_httpx, "AsyncClient", _FakeAsyncClient)
-
-    with bind(_line(event)):
-        result = await _call(_send_image_url, {"url": "https://x.test/y.png", "caption": "look"})
+        result = await _call(_send_whale_image, {"name": "剛吃飽", "caption": "look"})
 
     assert result.get("is_error") is None
     sq = event._client.base.square
     sq.send_image.assert_awaited_once()
     call = sq.send_image.await_args
     assert call.kwargs["square_chat_mid"] == "m_chatX"
-    assert call.kwargs["filename"].endswith(".png")
+    assert call.kwargs["filename"] == "剛吃飽.png"
     sq.send_message.assert_awaited_once()
     assert sq.send_message.await_args.kwargs["text"] == "look"
+
+
+async def test_send_whale_image_missing_name_rejected():
+    event = _FakeTalkEvent()
+    with bind(_line(event)):
+        result = await _call(_send_whale_image, {"name": "不存在"})
+
+    assert result.get("is_error") is True
+    event._client.base.obs.upload_talk_image.assert_not_awaited()
+
+
+async def test_send_whale_image_rejects_path_traversal():
+    event = _FakeTalkEvent()
+    with bind(_line(event)):
+        result = await _call(_send_whale_image, {"name": "../secret"})
+
+    assert result.get("is_error") is True
+    event._client.base.obs.upload_talk_image.assert_not_awaited()
+
+
+async def test_send_whale_image_rejects_empty_name():
+    event = _FakeTalkEvent()
+    with bind(_line(event)):
+        result = await _call(_send_whale_image, {"name": "   "})
+
+    assert result.get("is_error") is True
+
+
+async def test_send_whale_image_rejects_oversized(monkeypatch):
+    event = _FakeTalkEvent()
+    monkeypatch.setattr(server, "_MAX_IMAGE_BYTES", 10)
+    with bind(_line(event)):
+        result = await _call(_send_whale_image, {"name": "剛吃飽"})
+
+    assert result.get("is_error") is True
+    event._client.base.obs.upload_talk_image.assert_not_awaited()
+
+
+async def test_send_whale_image_outside_line_rejected():
+    tg = ChannelContext(channel="telegram", chat_id="x", user_id="y", raw=object())
+    with bind(tg):
+        result = await _call(_send_whale_image, {"name": "剛吃飽"})
+
+    assert result.get("is_error") is True
 
 
 # --- list_chat_members ----------------------------------------------------
@@ -411,15 +224,12 @@ async def test_list_members_outside_line_rejected():
 
 
 @pytest.mark.parametrize(
-    "tool",
-    [_send_sticker, _send_image_url, _list_chat_members],
+    "tool,args",
+    [
+        (_send_whale_image, {"name": "剛吃飽"}),
+        (_list_chat_members, {}),
+    ],
 )
-async def test_unbound_context_rejected(tool):
-    if tool is _send_sticker:
-        args = {"package_id": 1, "sticker_id": 1}
-    elif tool is _send_image_url:
-        args = {"url": "https://x/y.png", "caption": ""}
-    else:
-        args = {}
+async def test_unbound_context_rejected(tool, args):
     result = await _call(tool, args)
     assert result.get("is_error") is True
