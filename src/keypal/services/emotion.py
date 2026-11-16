@@ -7,6 +7,7 @@ the channel system prompt; there are no reply-behavior rules here.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import math
 from dataclasses import dataclass
@@ -289,3 +290,26 @@ def render_emotion(state: EmotionState) -> str:
         f"patience: {state.patience:.2f}\n"
         f"warmth: {state.warmth:.2f}\n\n"
     )
+
+
+async def get_state_async(
+    chat_id: str,
+    *,
+    rhythm: DailyRhythm | None = None,
+    now: datetime | None = None,
+    store: EmotionStore | None = None,
+) -> EmotionState:
+    """Async wrapper for get_state; keeps file I/O off the event loop."""
+    return await asyncio.to_thread(get_state, chat_id, rhythm=rhythm, now=now, store=store)
+
+
+async def update_state_async(
+    chat_id: str,
+    event: str,
+    *,
+    rhythm: DailyRhythm | None = None,
+    now: datetime | None = None,
+    store: EmotionStore | None = None,
+) -> EmotionState:
+    """Async wrapper for update_state; keeps file I/O off the event loop."""
+    return await asyncio.to_thread(update_state, chat_id, event, rhythm=rhythm, now=now, store=store)

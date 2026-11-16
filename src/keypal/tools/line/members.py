@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 
@@ -72,7 +73,8 @@ async def _list_chat_members(args: dict) -> dict:
         from keypal.channels.line.profile import profile_id_from_ctx
         from keypal.services import chat_profile
 
-        chat_profile.PROFILE_STORE.set_member_stats(
+        await asyncio.to_thread(
+            chat_profile.PROFILE_STORE.set_member_stats,
             profile_id_from_ctx(ctx),
             len(members),
             [member["mid"] for member in members],

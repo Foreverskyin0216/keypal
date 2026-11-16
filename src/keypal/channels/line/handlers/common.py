@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from typing import TYPE_CHECKING, Any
@@ -218,5 +219,5 @@ async def send_reply(
 
     sent_id = extract_sent_id(sent)
     if sent_id:
-        record_bot_message(record_chat_id, sent_id)
+        await asyncio.to_thread(record_bot_message, record_chat_id, sent_id)
     return sent

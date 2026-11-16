@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from keypal.tools.line.common import _error, _is_square, _line_ctx, _ok, _talk_recipient
@@ -23,12 +24,12 @@ async def _send_whale_image(args: dict) -> dict:
 
     from keypal.channels.line.images import resolve_image
 
-    path = resolve_image(name)
+    path = await asyncio.to_thread(resolve_image, name)
     if path is None:
         return _error(f"Image not found: {name!r}. Choose a name from [Whale images].")
 
     try:
-        data = path.read_bytes()
+        data = await asyncio.to_thread(path.read_bytes)
     except OSError as e:
         return _error(f"Failed to read {path.name}: {e}")
     if not data:

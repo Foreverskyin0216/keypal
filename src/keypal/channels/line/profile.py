@@ -7,6 +7,7 @@ key on the square chat MID.
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Any
 
 from keypal.config import settings
@@ -69,6 +70,18 @@ def get_or_create_talk_profile(event: Any) -> ChatProfile:
 
 def get_or_create_square_profile(event: Any) -> ChatProfile:
     return chat_profile.PROFILE_STORE.get_or_create(facts_from_square(event))
+
+
+async def get_or_create_talk_profile_async(event: Any) -> ChatProfile:
+    """Create/refresh a Talk profile without blocking the event loop."""
+    facts = facts_from_talk(event)
+    return await asyncio.to_thread(chat_profile.PROFILE_STORE.get_or_create, facts)
+
+
+async def get_or_create_square_profile_async(event: Any) -> ChatProfile:
+    """Create/refresh a Square profile without blocking the event loop."""
+    facts = facts_from_square(event)
+    return await asyncio.to_thread(chat_profile.PROFILE_STORE.get_or_create, facts)
 
 
 def profile_prefix(profile: ChatProfile) -> str:

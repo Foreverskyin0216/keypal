@@ -419,17 +419,17 @@ async def ensure_today_rhythm(
     weekday = local.strftime("%A")
     active_store = store or _STORE
 
-    existing = active_store.get(date_str)
+    existing = await asyncio.to_thread(active_store.get, date_str)
     if existing is not None:
         return existing
 
     async with _loop_lock():
-        existing = active_store.get(date_str)
+        existing = await asyncio.to_thread(active_store.get, date_str)
         if existing is not None:
             return existing
 
         dramatic = is_dramatic(date_str)
-        yesterday = _yesterday_hint(active_store, date_str)
+        yesterday = await asyncio.to_thread(_yesterday_hint, active_store, date_str)
         rhythm = await _generate_ai(
             date_str=date_str,
             weekday=weekday,
@@ -439,8 +439,8 @@ async def ensure_today_rhythm(
         )
         if rhythm is None:
             rhythm = generate_fallback(date_str, weekday, dramatic=dramatic)
-        active_store.put(rhythm)
-        active_store.prune(settings.rhythm_days_to_keep)
+        await asyncio.to_thread(active_store.put, rhythm)
+        await asyncio.to_thread(active_store.prune, settings.rhythm_days_to_keep)
         return rhythm
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import TYPE_CHECKING
 
@@ -19,7 +20,7 @@ from keypal.channels.line.handlers.common import (
 )
 from keypal.channels.line.images import render_catalog
 from keypal.channels.line.inbound_cache import format_recent_prefix
-from keypal.channels.line.profile import get_or_create_talk_profile, profile_prefix
+from keypal.channels.line.profile import get_or_create_talk_profile_async, profile_prefix
 from keypal.channels.line.reply_gate import should_reply
 from keypal.config import settings
 from keypal.services import chat_profile, emotion
@@ -81,7 +82,7 @@ async def handle_talk_message(event: TalkMessage) -> None:
 
     record_inbound_event(event, event.to_mid, is_square=False)
 
-    profile = get_or_create_talk_profile(event)
+    profile = await get_or_create_talk_profile_async(event)
     chat_profile.PROFILE_STORE.record_message(profile.facts.chat_id)
 
     text = event.text or ""
@@ -123,11 +124,11 @@ async def handle_talk_message(event: TalkMessage) -> None:
     rhythm = await ensure_today_rhythm()
     rhythm_text = render_rhythm(rhythm) if rhythm is not None else ""
     emotion_text = (
-        emotion.render_emotion(emotion.get_state(profile.facts.chat_id, rhythm=rhythm))
+        emotion.render_emotion(await emotion.get_state_async(profile.facts.chat_id, rhythm=rhythm))
         if settings.emotion_enabled
         else ""
     )
-    image_catalog = render_catalog()
+    image_catalog = await asyncio.to_thread(render_catalog)
 
     quote_prefix, attachments = await resolve_quote(related, event.to_mid)
     recent_prefix = "" if event.to_type == 0 else format_recent_prefix(event.to_mid, exclude_message_id=event.id)

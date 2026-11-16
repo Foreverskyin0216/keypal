@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from keypal.tools.line.common import _error, _line_ctx, _ok
@@ -22,7 +23,7 @@ async def _update_chat_profile(args: dict) -> dict:
     from keypal.services import chat_profile
 
     chat_id = profile_id_from_ctx(ctx)
-    ok, message = chat_profile.PROFILE_STORE.update_summary(chat_id, summary)
+    ok, message = await asyncio.to_thread(chat_profile.PROFILE_STORE.update_summary, chat_id, summary)
     if not ok:
         return _error(message)
     return _ok(message)
@@ -43,7 +44,7 @@ async def _update_emotion(args: dict) -> dict:
 
     rhythm = await ensure_today_rhythm()
     try:
-        state = emotion.update_state(profile_id_from_ctx(ctx), event, rhythm=rhythm)
+        state = await emotion.update_state_async(profile_id_from_ctx(ctx), event, rhythm=rhythm)
     except ValueError as e:
         return _error(str(e))
     return _ok(
