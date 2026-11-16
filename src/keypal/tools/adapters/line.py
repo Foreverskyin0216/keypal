@@ -50,7 +50,17 @@ class LineAdapter:
         # the message's own id for related_message_id; we don't currently quote
         # arbitrary other messages here. Phase 1 keeps it simple — Phase 2/3
         # can add quote support if Claude's prompts ask for it.
-        await self._event.reply(text=text)
+        from keypal.channels.line.mentions import build_mention_metadata
+        from keypal.tools.context import line_metadata
+
+        route = line_metadata(self._ctx)
+        text, mention_meta = await build_mention_metadata(
+            self._client,
+            str(route.get("session_mid") or self._ctx.chat_id),
+            route,
+            text,
+        )
+        await self._event.reply(text=text, content_metadata=mention_meta or None)
         return ""
 
     async def send_photo(self, image_path: str, caption: str = "") -> str:

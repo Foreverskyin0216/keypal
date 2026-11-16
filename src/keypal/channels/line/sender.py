@@ -17,7 +17,10 @@ def _truncate(text: str) -> str:
 
 
 async def send_line_text(client, chat_id: str, text: str, metadata: dict[str, Any]) -> None:
+    from keypal.channels.line.mentions import build_mention_metadata
+
     text = _truncate(text)
+    text, content_metadata = await build_mention_metadata(client, chat_id, metadata, text)
     if metadata.get("is_square"):
         thread_mid = str(metadata.get("thread_mid") or "")
         if thread_mid:
@@ -25,13 +28,22 @@ async def send_line_text(client, chat_id: str, text: str, metadata: dict[str, An
                 chat_mid=chat_id,
                 thread_mid=thread_mid,
                 text=text,
+                content_metadata=content_metadata or None,
             )
         else:
-            await client.base.square.send_message(square_chat_mid=chat_id, text=text)
+            await client.base.square.send_message(
+                square_chat_mid=chat_id,
+                text=text,
+                content_metadata=content_metadata or None,
+            )
         return
 
     to = str(metadata.get("to_mid") or chat_id)
-    await client.base.talk.send_message(to=to, text=text)
+    await client.base.talk.send_message(
+        to=to,
+        text=text,
+        content_metadata=content_metadata or None,
+    )
 
 
 class LineSender:

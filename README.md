@@ -234,6 +234,14 @@ DMs are not supported. The tool uses the timeline channel token and the same
 | Square | the Square MID (`s...`), resolved from the Square chat |
 | DM | not supported |
 
+### Mentions
+
+The AI can mention a chat member by writing `@DisplayName` in its reply. The
+LINE sender resolves the exact display name to the member MID and adds the
+`MENTION` content metadata with UTF-16 offsets. It works for normal replies,
+`send_message`, and scheduled messages/prompts. Use `list_chat_members` first
+to get exact names; no mention is added unless the AI writes `@Name`.
+
 ## Commands
 
 | Command | Description |

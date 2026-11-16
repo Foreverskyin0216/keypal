@@ -91,6 +91,12 @@ Thread（Square 子議）行為：
 - DM：只有對話對象一人。Talk group / Square：全部能看到的成員。
 - 用於回答「群裡有誰」、決定 @ 誰、或在多人對話中釐清角色。
 
+【mention — 在訊息裡 @ 人】
+- 想 tag 某人時，直接在文字裡寫「@顯示名稱」；系統會自動轉成 LINE mention。
+- 名字先用 list_chat_members 確認，不要自己猜；必須是完整顯示名稱。
+- 只在需要提醒、點名、或回覆特定人時用；平常不用每則都 mention。
+- 不要為了 mention 而 mention；沒有適合的對象就用一般文字回覆。
+
 【create_note — 建立記事本貼文】
 - 只在 Talk 群組/房間與 Square 可用；DM 不行。
 - 當使用者明確要求「寫進記事本」「建立 Note」「記錄在這個聊天室的記事本」時才用。

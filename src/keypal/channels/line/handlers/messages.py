@@ -16,6 +16,7 @@ from keypal.channels.line.inbound_cache import (
     lookup,
     record_inbound,
 )
+from keypal.channels.line.mentions import build_mention_metadata
 from keypal.channels.line.profile import get_or_create_talk_profile, profile_prefix
 from keypal.channels.line.reply_gate import should_reply
 from keypal.channels.line.trigger import record_bot_message
@@ -24,7 +25,7 @@ from keypal.services import chat_profile, emotion
 from keypal.services.daily_rhythm import ensure_today_rhythm, render_now, render_rhythm
 from keypal.services.outbox import ScheduledItem
 from keypal.services.queue import MessageQueue
-from keypal.tools.context import ChannelContext, bind
+from keypal.tools.context import ChannelContext, bind, line_metadata
 
 if TYPE_CHECKING:
     from linepy.client.client import TalkMessage
@@ -329,7 +330,17 @@ async def handle_talk_message(event: TalkMessage) -> None:
             channel_ctx=channel_ctx,
         )
         if response:
-            sent = await event.reply(response)
+            client = getattr(event, "_client", None)
+            mention_meta: dict[str, str] = {}
+            if client is not None:
+                route = line_metadata(channel_ctx)
+                response, mention_meta = await build_mention_metadata(
+                    client,
+                    str(route.get("session_mid") or event.to_mid),
+                    route,
+                    response,
+                )
+            sent = await event.reply(response, content_metadata=mention_meta or None)
             sent_id = _extract_sent_id(sent)
             if sent_id:
                 record_bot_message(event.to_mid, sent_id)
