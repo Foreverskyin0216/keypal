@@ -2,7 +2,7 @@ import asyncio
 import logging
 from pathlib import Path
 
-from keypal.channels.line import set_client
+from keypal.channels.line import service_reaper, set_client
 from keypal.channels.line.handlers.messages import handle_talk_message
 from keypal.channels.line.handlers.square_messages import handle_square_message
 from keypal.config import settings
@@ -77,9 +77,12 @@ async def run_line_channel() -> None:
         )
 
         stop_event = asyncio.Event()
+        reaper_task = asyncio.create_task(service_reaper(), name="line-service-reaper")
         try:
             await stop_event.wait()
             return
         except asyncio.CancelledError:
             logger.info("LINE channel shutting down.")
             raise
+        finally:
+            reaper_task.cancel()

@@ -58,7 +58,7 @@ def active_channel_ctx() -> ChannelContext | None:
     The holder exists because SDK tool dispatch tasks do not inherit the
     ContextVar. It is cleared at the end of each turn.
     """
-    from keypal.tools.server import active_ctx
+    from keypal.tools.line.common import active_ctx
 
     ctx = active_ctx()
     if ctx is not None:

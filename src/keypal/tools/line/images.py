@@ -1,0 +1,72 @@
+"""LINE local reaction-image tool."""
+
+from __future__ import annotations
+
+import logging
+
+from keypal.tools.line.common import _error, _is_square, _line_ctx, _ok, _talk_recipient
+
+logger = logging.getLogger(__name__)
+
+_MAX_IMAGE_BYTES = 5 * 1024 * 1024
+
+
+async def _send_whale_image(args: dict) -> dict:
+    ctx = _line_ctx()
+    if isinstance(ctx, dict):
+        return ctx
+
+    name = str(args.get("name", "")).strip()
+    caption = str(args.get("caption", "") or "")
+    if not name:
+        return _error("name is required; choose one from [Whale images].")
+
+    from keypal.channels.line.images import resolve_image
+
+    path = resolve_image(name)
+    if path is None:
+        return _error(f"Image not found: {name!r}. Choose a name from [Whale images].")
+
+    try:
+        data = path.read_bytes()
+    except OSError as e:
+        return _error(f"Failed to read {path.name}: {e}")
+    if not data:
+        return _error(f"{path.name} is empty.")
+    if len(data) > _MAX_IMAGE_BYTES:
+        return _error(f"Image is {len(data)} bytes, exceeds {_MAX_IMAGE_BYTES} limit.")
+
+    event = ctx.raw
+    client = getattr(event, "_client", None)
+    if client is None:
+        return _error("Bound message has no client handle.")
+
+    try:
+        if _is_square(event):
+            await client.base.square.send_image(
+                square_chat_mid=event.square_chat_mid,
+                data=data,
+                filename=path.name,
+            )
+            if caption:
+                await client.base.square.send_message(
+                    square_chat_mid=event.square_chat_mid,
+                    text=caption,
+                )
+        else:
+            await client.base.obs.upload_talk_image(
+                to=_talk_recipient(event),
+                data=data,
+                filename=path.name,
+                e2ee=False,
+            )
+            if caption:
+                await client.base.talk.send_message(
+                    to=_talk_recipient(event),
+                    text=caption,
+                )
+    except Exception as e:
+        logger.exception("send_whale_image failed for chat %s", ctx.chat_id)
+        return _error(f"send_whale_image failed: {e}")
+
+    return _ok(f"Sent image {path.stem}.")

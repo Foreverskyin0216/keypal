@@ -15,11 +15,9 @@ import asyncio
 import hashlib
 import json
 import logging
-import os
 import random
 import re
 import weakref
-from contextlib import suppress
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -30,12 +28,12 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from keypal.config import settings
+from keypal.services.json_store import load_json, save_json_atomic
+from keypal.services.llm_client import extract_content, log_usage, post_chat_completion
 
 logger = logging.getLogger(__name__)
 
 RHYTHM_PATH: Path = Path.home() / ".keypal" / "daily_rhythm.json"
-_FILE_MODE = 0o600
-_DIR_MODE = 0o700
 _TIME_RE = re.compile(r"^\d{2}:\d{2}$")
 _AVAILABILITY = {"low", "medium", "high"}
 
@@ -296,16 +294,8 @@ class RhythmStore:
         if self._loaded:
             return
         self._loaded = True
-        if not self._path.exists():
-            return
-        try:
-            with open(self._path, encoding="utf-8") as f:
-                data = json.load(f)
-        except (OSError, json.JSONDecodeError) as e:
-            logger.warning("daily rhythm store at %s is unreadable (%s); ignoring", self._path, e)
-            return
-        if not isinstance(data, dict):
-            logger.warning("daily rhythm store has wrong shape; ignoring")
+        data = load_json(self._path)
+        if data is None:
             return
         for date_str, raw in data.items():
             if not isinstance(date_str, str):
@@ -315,21 +305,8 @@ class RhythmStore:
                 self._rhythms[date_str] = rhythm
 
     def _persist(self) -> None:
-        try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            with suppress(OSError):
-                self._path.parent.chmod(_DIR_MODE)
-            snapshot = {date_str: _rhythm_to_dict(rhythm) for date_str, rhythm in self._rhythms.items()}
-            tmp_path = self._path.with_suffix(self._path.suffix + ".tmp")
-            flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
-            fd = os.open(tmp_path, flags, _FILE_MODE)
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(snapshot, f, ensure_ascii=False, indent=2)
-            os.replace(tmp_path, self._path)
-            with suppress(OSError):
-                os.chmod(self._path, _FILE_MODE)
-        except OSError as e:
-            logger.warning("Failed to persist daily rhythms: %s", e)
+        snapshot = {date_str: _rhythm_to_dict(rhythm) for date_str, rhythm in self._rhythms.items()}
+        save_json_atomic(self._path, snapshot)
 
     def get(self, date_str: str) -> DailyRhythm | None:
         with self._lock:
@@ -351,48 +328,6 @@ class RhythmStore:
             for date_str in dates[:-keep]:
                 self._rhythms.pop(date_str, None)
             self._persist()
-
-
-def _endpoint() -> str:
-    base = settings.rhythm_effective_base_url.rstrip("/")
-    if base.endswith("/chat/completions"):
-        return base
-    return base + "/chat/completions"
-
-
-def _headers() -> dict[str, str]:
-    return {
-        "Authorization": f"Bearer {settings.rhythm_effective_api_key}",
-        "Content-Type": "application/json",
-    }
-
-
-async def _post(payload: dict[str, Any], http_client: httpx.AsyncClient | None) -> dict[str, Any]:
-    if http_client is not None:
-        response = await http_client.post(_endpoint(), json=payload, headers=_headers())
-        response.raise_for_status()
-        return response.json()
-
-    async with httpx.AsyncClient(timeout=settings.rhythm_timeout_seconds) as client:
-        response = await client.post(_endpoint(), json=payload, headers=_headers())
-        response.raise_for_status()
-        return response.json()
-
-
-def _extract_content(data: Any) -> str | None:
-    if not isinstance(data, dict):
-        return None
-    choices = data.get("choices")
-    if not isinstance(choices, list) or not choices:
-        return None
-    first = choices[0]
-    if not isinstance(first, dict):
-        return None
-    message = first.get("message")
-    if not isinstance(message, dict):
-        return None
-    content = message.get("content")
-    return content if isinstance(content, str) else None
 
 
 async def _generate_ai(
@@ -424,20 +359,19 @@ async def _generate_ai(
         payload["thinking"] = {"type": "disabled"}
 
     try:
-        data = await _post(payload, http_client)
+        data = await post_chat_completion(
+            base_url=settings.rhythm_effective_base_url,
+            api_key=settings.rhythm_effective_api_key,
+            payload=payload,
+            request_timeout=settings.rhythm_timeout_seconds,
+            http_client=http_client,
+        )
     except Exception as e:
         logger.warning("[Rhythm] generation failed: %s", e)
         return None
 
-    usage = data.get("usage") if isinstance(data, dict) else None
-    if isinstance(usage, dict):
-        logger.debug(
-            "[Rhythm] cache hit=%s miss=%s",
-            usage.get("prompt_cache_hit_tokens"),
-            usage.get("prompt_cache_miss_tokens"),
-        )
-
-    content = _extract_content(data)
+    log_usage(data, "Rhythm")
+    content = extract_content(data)
     if content is None:
         return None
     return _parse_ai_rhythm(content, date_str, weekday)

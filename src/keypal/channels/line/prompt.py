@@ -1,9 +1,9 @@
 """LINE-channel system prompt for keypal.
 
 Persona is {bot_name} (Vanilla) — a sweet, healing, moe-style maid (萌萌治癒系女僕).
-Warm, caring, playful tone with occasional cute expressions. All tool instructions
+Warm, caring, playful tone with occasional cute expressions. Tool instructions
 (WebSearch, WebFetch, react_to_message, send_whale_image,
-list_chat_members, open_thread) are preserved exactly.
+list_chat_members, open_thread) are part of this prompt.
 
 The {bot_name} placeholder is filled at module-load time by
 `keypal.channels.line.__init__` from `settings.line_bot_name`.

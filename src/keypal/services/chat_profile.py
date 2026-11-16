@@ -13,10 +13,7 @@ without cache churn.
 from __future__ import annotations
 
 import hashlib
-import json
 import logging
-import os
-from contextlib import suppress
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -24,12 +21,11 @@ from threading import Lock
 from typing import Any
 
 from keypal.config import settings
+from keypal.services.json_store import load_json, save_json_atomic
 
 logger = logging.getLogger(__name__)
 
 PROFILE_PATH: Path = Path.home() / ".keypal" / "chat_profiles.json"
-_FILE_MODE = 0o600
-_DIR_MODE = 0o700
 
 
 @dataclass(frozen=True)
@@ -159,16 +155,8 @@ class ProfileStore:
         if self._loaded:
             return
         self._loaded = True
-        if not self._path.exists():
-            return
-        try:
-            with open(self._path, encoding="utf-8") as f:
-                data = json.load(f)
-        except (OSError, json.JSONDecodeError) as e:
-            logger.warning("chat profile store at %s is unreadable (%s); ignoring", self._path, e)
-            return
-        if not isinstance(data, dict):
-            logger.warning("chat profile store has wrong shape; ignoring")
+        data = load_json(self._path)
+        if data is None:
             return
         for chat_id, raw in data.items():
             if not isinstance(chat_id, str):
@@ -178,22 +166,8 @@ class ProfileStore:
                 self._profiles[chat_id] = profile
 
     def _persist(self) -> None:
-        try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            with suppress(OSError):
-                self._path.parent.chmod(_DIR_MODE)
-
-            snapshot = {chat_id: _profile_to_dict(profile) for chat_id, profile in self._profiles.items()}
-            tmp_path = self._path.with_suffix(self._path.suffix + ".tmp")
-            flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
-            fd = os.open(tmp_path, flags, _FILE_MODE)
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(snapshot, f, ensure_ascii=False, indent=2)
-            os.replace(tmp_path, self._path)  # atomic on POSIX
-            with suppress(OSError):
-                os.chmod(self._path, _FILE_MODE)
-        except OSError as e:
-            logger.warning("Failed to persist chat profiles: %s", e)
+        snapshot = {chat_id: _profile_to_dict(profile) for chat_id, profile in self._profiles.items()}
+        save_json_atomic(self._path, snapshot)
 
     def get(self, chat_id: str) -> ChatProfile | None:
         with self._lock:

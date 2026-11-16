@@ -84,3 +84,31 @@ def test_chat_service_default_omits_allowed_tools(monkeypatch):
     svc = chat_mod.ChatService()  # no allowed_tools
     svc._create_client()
     assert "allowed_tools" not in captured
+
+
+def test_context_tool_filters(monkeypatch):
+    import keypal.channels.line as line_mod
+
+    monkeypatch.setenv("TG_BOT_TOKEN", "x")
+    s = _reload_config_with_env(monkeypatch, LINE_ALLOWED_TOOLS=None)
+    monkeypatch.setattr(line_mod, "settings", s)
+
+    dm = set(line_mod._line_allowed_tools("dm") or [])
+    group = set(line_mod._line_allowed_tools("group") or [])
+    square = set(line_mod._line_allowed_tools("square") or [])
+
+    note_tools = {
+        "mcp__keypal_line__create_note",
+        "mcp__keypal_line__list_notes",
+        "mcp__keypal_line__read_note",
+        "mcp__keypal_line__react_note",
+        "mcp__keypal_line__delete_note",
+    }
+    thread_tool = "mcp__keypal_line__open_thread"
+
+    assert not note_tools & dm
+    assert thread_tool not in dm
+    assert note_tools <= group
+    assert thread_tool not in group
+    assert note_tools <= square
+    assert thread_tool in square

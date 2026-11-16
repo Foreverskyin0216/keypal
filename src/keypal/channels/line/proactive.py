@@ -1,9 +1,9 @@
 """Synthetic LINE event for proactive (scheduled) agent turns.
 
-Tools that only need the chat identity (image, members) work through
+Tools that only need the chat identity (image, members, notes) work through
 the same fields a real TalkMessage/SquareMessage exposes. Message-anchored
-operations (react to the triggering message, open a thread on it) need an
-explicit message_id because there is no inbound message.
+operations (react to the triggering message) need an explicit message_id
+because there is no inbound message.
 """
 
 from __future__ import annotations

@@ -188,7 +188,7 @@ async def test_telegram_handler_is_silent_on_empty_response(monkeypatch) -> None
 
 
 async def test_line_handler_suppresses_final_text(monkeypatch) -> None:
-    from keypal.channels.line.handlers import messages as line_messages
+    from keypal.channels.line.handlers import common as line_common
 
     client = FakeLineClient()
     monkeypatch.setattr("keypal.channels.line.get_client", lambda: client)
@@ -198,7 +198,11 @@ async def test_line_handler_suppresses_final_text(monkeypatch) -> None:
             await send_message({"text": "first"})
             return "second"
 
-    monkeypatch.setattr(line_messages, "pick_chat_service", lambda chat_id, attachments: FakeService())
+    monkeypatch.setattr(
+        line_common,
+        "pick_chat_service",
+        lambda chat_id, attachments, kind=None: FakeService(),
+    )
     ctx = ChannelContext(
         channel="line",
         chat_id="c_group",
@@ -206,14 +210,14 @@ async def test_line_handler_suppresses_final_text(monkeypatch) -> None:
         raw=FakeLineGroup(),
     )
 
-    result = await line_messages._handler(1, "hi", channel_ctx=ctx)
+    result = await line_common.run_agent_turn(1, "hi", channel_ctx=ctx)
 
     assert result == ""
     assert client.base.talk.messages == [("c_group", "first")]
 
 
 async def test_line_handler_suppresses_on_no_reply(monkeypatch) -> None:
-    from keypal.channels.line.handlers import messages as line_messages
+    from keypal.channels.line.handlers import common as line_common
 
     client = FakeLineClient()
     monkeypatch.setattr("keypal.channels.line.get_client", lambda: client)
@@ -223,7 +227,11 @@ async def test_line_handler_suppresses_on_no_reply(monkeypatch) -> None:
             await no_reply({})
             return "should not be sent"
 
-    monkeypatch.setattr(line_messages, "pick_chat_service", lambda chat_id, attachments: FakeService())
+    monkeypatch.setattr(
+        line_common,
+        "pick_chat_service",
+        lambda chat_id, attachments, kind=None: FakeService(),
+    )
     ctx = ChannelContext(
         channel="line",
         chat_id="c_group",
@@ -231,7 +239,7 @@ async def test_line_handler_suppresses_on_no_reply(monkeypatch) -> None:
         raw=FakeLineGroup(),
     )
 
-    result = await line_messages._handler(1, "hi", channel_ctx=ctx)
+    result = await line_common.run_agent_turn(1, "hi", channel_ctx=ctx)
 
     assert result == ""
     assert client.base.talk.messages == []

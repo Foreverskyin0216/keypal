@@ -1,0 +1,222 @@
+"""Shared helpers for LINE Talk and Square message handlers."""
+
+from __future__ import annotations
+
+import logging
+import time
+from typing import TYPE_CHECKING, Any
+
+from keypal.channels.line import get_client, pick_chat_service
+from keypal.channels.line.inbound_cache import InboundRecord, lookup, record_inbound
+from keypal.channels.line.mentions import build_mention_metadata
+from keypal.channels.line.trigger import record_bot_message
+from keypal.config import settings
+from keypal.tools.context import ChannelContext, bind, line_metadata
+
+if TYPE_CHECKING:
+    from linepy.client.client import SquareMessage, TalkMessage
+
+logger = logging.getLogger(__name__)
+
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
+RESET_COMMANDS = {"/reset", "重置對話", "重新開始"}
+RESET_REPLY = "好，前面的都忘了 :) 重新開始吧"
+
+_DENIED_CACHE: set[str] = set()
+_WARNED_NO_WHITELIST = False
+
+
+def authorized(from_mid: str, *, label: str = "user") -> bool:
+    """Whitelist check shared by Talk and Square."""
+    global _WARNED_NO_WHITELIST
+    allowed = settings.allowed_line_user_mids
+    if not allowed:
+        if not _WARNED_NO_WHITELIST:
+            _WARNED_NO_WHITELIST = True
+            logger.warning("ALLOWED_LINE_USERS is empty — LINE channel is open to everyone!")
+        return True
+
+    if from_mid in allowed:
+        return True
+
+    if from_mid not in _DENIED_CACHE:
+        _DENIED_CACHE.add(from_mid)
+        logger.warning("Unauthorized LINE %s: %s", label, from_mid)
+    return False
+
+
+def mid_to_user_id(mid: str) -> int:
+    """Convert a chat MID to a stable int for ChatService session routing."""
+    return abs(hash(mid)) % (10**15)
+
+
+def session_mid(event: TalkMessage) -> str:
+    """Pick the Talk conversation key: group/room MID or DM partner MID."""
+    if event.to_type in (1, 2):  # ROOM / GROUP
+        return event.to_mid
+    return event.from_mid
+
+
+def is_reset_command(text: str) -> bool:
+    return text.strip().lower() in RESET_COMMANDS
+
+
+def extract_sent_id(reply_result: object) -> str | None:
+    """Pull a sent message id from Talk's flat or Square's nested response."""
+    if not isinstance(reply_result, dict):
+        return None
+    direct = reply_result.get(4) or reply_result.get("id")
+    if direct:
+        return str(direct)
+    sq = reply_result.get(1) or reply_result.get("squareMessage")
+    if isinstance(sq, dict):
+        msg = sq.get(1) or sq.get("message")
+        if isinstance(msg, dict):
+            nested = msg.get(4) or msg.get("id")
+            if nested:
+                return str(nested)
+    return None
+
+
+def record_inbound_event(
+    event: TalkMessage | SquareMessage,
+    chat_id: str,
+    *,
+    is_square: bool,
+) -> None:
+    record_inbound(
+        chat_id,
+        InboundRecord(
+            message_id=event.id,
+            sender_mid=event.from_mid,
+            content_type=event.content_type,
+            text=event.text or "",
+            content_metadata=event.content_metadata or {},
+            is_square=is_square,
+            received_at=time.time(),
+            sender_display_name=getattr(event, "sender_display_name", "") or "",
+        ),
+    )
+
+
+async def resolve_quote(
+    related_message_id: str | None,
+    chat_id: str,
+) -> tuple[str, list[tuple[bytes, str]]]:
+    """Translate a quoted message id into prompt prefix + image attachments."""
+    if not related_message_id:
+        return "", []
+    quoted = lookup(chat_id, related_message_id)
+    if quoted is None:
+        return "", []
+
+    sender = (quoted.sender_display_name or "").strip() or quoted.sender_mid
+    if quoted.content_type == 0:
+        snippet = quoted.text.strip()
+        if not snippet:
+            return "", []
+        snippet = snippet if len(snippet) <= 500 else snippet[:500] + "…"
+        return f"[Replied-to message from {sender}]: {snippet}\n\n", []
+
+    if quoted.content_type == 1:
+        client = get_client()
+        if client is None:
+            return "", []
+        try:
+            data, _meta = await client.base.obs.download_message_data(
+                message_id=quoted.message_id,
+                is_preview=False,
+                is_square=quoted.is_square,
+            )
+        except Exception:
+            logger.exception("Failed to download quoted image %s", quoted.message_id)
+            return "", []
+        if len(data) > MAX_IMAGE_BYTES:
+            logger.warning(
+                "Quoted image %s is %d bytes, exceeds %d limit; skipping attach",
+                quoted.message_id,
+                len(data),
+                MAX_IMAGE_BYTES,
+            )
+            return f"[Replied-to image from {sender}, too large to attach]\n\n", []
+        return f"[Replied-to image from {sender}]\n\n", [(data, "image/jpeg")]
+
+    type_name = {2: "video", 3: "audio", 14: "file"}.get(quoted.content_type, "media")
+    return f"[Replied-to {type_name} from {sender}]\n\n", []
+
+
+async def run_agent_turn(
+    user_id: int,
+    message: str,
+    attachments: list[tuple[bytes, str]] | None = None,
+    channel_ctx: ChannelContext | None = None,
+) -> str:
+    """Run one agent turn under the LINE reply lock and active-context holder."""
+    from keypal.channels.line import get_reply_lock
+    from keypal.tools.server import set_active_ctx
+
+    chat_id = channel_ctx.chat_id if channel_ctx else ""
+    kind: str | None = None
+    if channel_ctx is not None:
+        route = line_metadata(channel_ctx)
+        chat_id = str(route.get("session_mid") or chat_id)
+        if route.get("is_square"):
+            kind = "square"
+        else:
+            kind = {0: "dm", 1: "room", 2: "group"}.get(int(route.get("to_type", 0) or 0), "group")
+    service = pick_chat_service(chat_id, attachments, kind=kind)
+
+    if channel_ctx is None:
+        return await service.reply(user_id, message, attachments=attachments)
+
+    async with get_reply_lock(chat_id):
+        set_active_ctx(channel_ctx)
+        try:
+            with bind(channel_ctx):
+                response = await service.reply(user_id, message, attachments=attachments)
+        finally:
+            set_active_ctx(None)
+    if channel_ctx.sent_messages > 0 or channel_ctx.no_reply:
+        return ""
+    return response
+
+
+def build_prompt(
+    *,
+    rhythm_text: str,
+    image_catalog: str,
+    profile_text: str,
+    recent_prefix: str,
+    quote_prefix: str,
+    emotion_text: str,
+    now_text: str,
+    body: str,
+) -> str:
+    """Assemble the stable-to-dynamic prompt blocks in cache-friendly order."""
+    return rhythm_text + image_catalog + profile_text + recent_prefix + quote_prefix + emotion_text + now_text + body
+
+
+async def send_reply(
+    event: Any,
+    text: str,
+    *,
+    chat_id: str,
+    route: dict[str, Any],
+    record_chat_id: str,
+    is_square: bool,
+) -> dict:
+    """Send a final reply with mention metadata and record the sent message id."""
+    client = getattr(event, "_client", None)
+    mention_meta: dict[str, str] = {}
+    if client is not None:
+        text, mention_meta = await build_mention_metadata(client, chat_id, route, text)
+
+    if is_square:
+        sent = await event.reply(text=text, content_metadata=mention_meta or None)
+    else:
+        sent = await event.reply(text, content_metadata=mention_meta or None)
+
+    sent_id = extract_sent_id(sent)
+    if sent_id:
+        record_bot_message(record_chat_id, sent_id)
+    return sent

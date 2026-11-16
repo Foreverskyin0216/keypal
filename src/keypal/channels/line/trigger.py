@@ -30,13 +30,13 @@ restart are still recognized (within deque maxlen).
 
 from __future__ import annotations
 
-import json
 import logging
-import os
 from collections import defaultdict, deque
 from collections.abc import Iterable
 from contextlib import suppress
 from pathlib import Path
+
+from keypal.services.json_store import load_json, save_json_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -49,8 +49,6 @@ _BOT_MESSAGE_IDS: dict[str, deque[str]] = defaultdict(lambda: deque(maxlen=_DEQU
 # state. The path is module-level (not config-driven) because tests
 # monkeypatch it; production never needs to override.
 _PERSIST_PATH: Path = Path.home() / ".keypal" / "line_bot_msg_ids.json"
-_FILE_MODE = 0o600
-_DIR_MODE = 0o700
 
 
 def record_bot_message(chat_id: str, message_id: str) -> None:
@@ -119,16 +117,8 @@ def should_trigger(
 
 def _load() -> None:
     """Restore the tracker from disk. Idempotent; corrupt data is ignored."""
-    if not _PERSIST_PATH.exists():
-        return
-    try:
-        with open(_PERSIST_PATH, encoding="utf-8") as f:
-            data = json.load(f)
-    except (OSError, json.JSONDecodeError) as e:
-        logger.warning("bot msg tracker file at %s is unreadable (%s); ignoring", _PERSIST_PATH, e)
-        return
-    if not isinstance(data, dict):
-        logger.warning("bot msg tracker file has wrong shape; ignoring")
+    data = load_json(_PERSIST_PATH)
+    if data is None:
         return
 
     _BOT_MESSAGE_IDS.clear()
@@ -141,28 +131,9 @@ def _load() -> None:
 
 
 def _persist() -> None:
-    """Atomic write of the full tracker dict to disk.
-
-    Each chat is a separate top-level key, so multiple Talk groups and
-    multiple Squares all coexist as siblings in the same file. The atomic
-    rename protects against a crash mid-write leaving a half-written file.
-    """
-    try:
-        _PERSIST_PATH.parent.mkdir(parents=True, exist_ok=True)
-        with suppress(OSError):
-            _PERSIST_PATH.parent.chmod(_DIR_MODE)
-
-        snapshot = {chat_id: list(ids) for chat_id, ids in _BOT_MESSAGE_IDS.items() if ids}
-        tmp_path = _PERSIST_PATH.with_suffix(_PERSIST_PATH.suffix + ".tmp")
-        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
-        fd = os.open(tmp_path, flags, _FILE_MODE)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(snapshot, f, ensure_ascii=False)
-        os.replace(tmp_path, _PERSIST_PATH)  # atomic on POSIX
-        with suppress(OSError):
-            os.chmod(_PERSIST_PATH, _FILE_MODE)
-    except OSError as e:
-        logger.warning("Failed to persist bot msg tracker: %s", e)
+    """Atomic write of the full tracker dict to disk."""
+    snapshot = {chat_id: list(ids) for chat_id, ids in _BOT_MESSAGE_IDS.items() if ids}
+    save_json_atomic(_PERSIST_PATH, snapshot)
 
 
 def _reset_for_tests() -> None:

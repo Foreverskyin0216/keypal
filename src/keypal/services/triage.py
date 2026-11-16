@@ -24,6 +24,7 @@ from typing import Any
 import httpx
 
 from keypal.config import settings
+from keypal.services.llm_client import extract_content, log_usage, post_chat_completion
 
 logger = logging.getLogger(__name__)
 
@@ -117,13 +118,19 @@ class TriageService:
             payload["thinking"] = {"type": "disabled"}
 
         try:
-            data = await self._post(payload)
+            data = await post_chat_completion(
+                base_url=settings.triage_base_url,
+                api_key=settings.triage_api_key,
+                payload=payload,
+                request_timeout=settings.triage_timeout_seconds,
+                http_client=self._http,
+            )
         except Exception as e:
             logger.warning("[Triage] request failed: %s", e)
             return TriageDecision(False, "error")
 
-        self._log_usage(data)
-        text = self._extract_text(data)
+        log_usage(data, "Triage")
+        text = extract_content(data)
         if text is None:
             logger.warning("[Triage] malformed response")
             return TriageDecision(False, "malformed")
@@ -132,64 +139,3 @@ class TriageService:
         if reply:
             self._last_accept[chat_id] = now
         return TriageDecision(reply, "model", 1.0 if reply else 0.0)
-
-    async def _post(self, payload: dict[str, Any]) -> dict[str, Any]:
-        if self._http is not None:
-            response = await self._http.post(
-                self._endpoint(),
-                json=payload,
-                headers=self._headers(),
-            )
-            response.raise_for_status()
-            return response.json()
-
-        async with httpx.AsyncClient(timeout=settings.triage_timeout_seconds) as client:
-            response = await client.post(
-                self._endpoint(),
-                json=payload,
-                headers=self._headers(),
-            )
-            response.raise_for_status()
-            return response.json()
-
-    def _endpoint(self) -> str:
-        base = settings.triage_base_url.rstrip("/")
-        if base.endswith("/chat/completions"):
-            return base
-        return base + "/chat/completions"
-
-    @staticmethod
-    def _headers() -> dict[str, str]:
-        return {
-            "Authorization": f"Bearer {settings.triage_api_key}",
-            "Content-Type": "application/json",
-        }
-
-    @staticmethod
-    def _extract_text(data: Any) -> str | None:
-        if not isinstance(data, dict):
-            return None
-        choices = data.get("choices")
-        if not isinstance(choices, list) or not choices:
-            return None
-        first = choices[0]
-        if not isinstance(first, dict):
-            return None
-        message = first.get("message")
-        if not isinstance(message, dict):
-            return None
-        content = message.get("content")
-        return content if isinstance(content, str) else None
-
-    @staticmethod
-    def _log_usage(data: Any) -> None:
-        if not isinstance(data, dict):
-            return
-        usage = data.get("usage")
-        if not isinstance(usage, dict):
-            return
-        logger.debug(
-            "[Triage] cache hit=%s miss=%s",
-            usage.get("prompt_cache_hit_tokens"),
-            usage.get("prompt_cache_miss_tokens"),
-        )

@@ -7,11 +7,8 @@ the channel system prompt; there are no reply-behavior rules here.
 
 from __future__ import annotations
 
-import json
 import logging
 import math
-import os
-from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -19,12 +16,11 @@ from threading import Lock
 
 from keypal.config import settings
 from keypal.services.daily_rhythm import DailyRhythm
+from keypal.services.json_store import load_json, save_json_atomic
 
 logger = logging.getLogger(__name__)
 
 EMOTION_PATH: Path = Path.home() / ".keypal" / "emotion.json"
-_FILE_MODE = 0o600
-_DIR_MODE = 0o700
 
 EMOTION_EVENTS = (
     "compliment",
@@ -174,15 +170,8 @@ class EmotionStore:
         if self._loaded:
             return
         self._loaded = True
-        if not self._path.exists():
-            return
-        try:
-            with open(self._path, encoding="utf-8") as f:
-                data = json.load(f)
-        except (OSError, json.JSONDecodeError) as e:
-            logger.warning("emotion store at %s is unreadable (%s); ignoring", self._path, e)
-            return
-        if not isinstance(data, dict):
+        data = load_json(self._path)
+        if data is None:
             return
 
         raw_global = data.get("global")
@@ -205,35 +194,22 @@ class EmotionStore:
                 )
 
     def _persist(self) -> None:
-        try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            with suppress(OSError):
-                self._path.parent.chmod(_DIR_MODE)
-            snapshot = {
-                "global": {
-                    "valence": self._global.valence,
-                    "energy": self._global.energy,
-                    "updated_at": self._global.updated_at,
-                },
-                "chats": {
-                    chat_id: {
-                        "patience": state.patience,
-                        "warmth": state.warmth,
-                        "updated_at": state.updated_at,
-                    }
-                    for chat_id, state in self._chats.items()
-                },
-            }
-            tmp_path = self._path.with_suffix(self._path.suffix + ".tmp")
-            flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
-            fd = os.open(tmp_path, flags, _FILE_MODE)
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(snapshot, f, ensure_ascii=False, indent=2)
-            os.replace(tmp_path, self._path)
-            with suppress(OSError):
-                os.chmod(self._path, _FILE_MODE)
-        except OSError as e:
-            logger.warning("Failed to persist emotion state: %s", e)
+        snapshot = {
+            "global": {
+                "valence": self._global.valence,
+                "energy": self._global.energy,
+                "updated_at": self._global.updated_at,
+            },
+            "chats": {
+                chat_id: {
+                    "patience": state.patience,
+                    "warmth": state.warmth,
+                    "updated_at": state.updated_at,
+                }
+                for chat_id, state in self._chats.items()
+            },
+        }
+        save_json_atomic(self._path, snapshot)
 
     def get(self, chat_id: str) -> tuple[_GlobalEmotion, _ChatEmotion]:
         with self._lock:

@@ -8,8 +8,8 @@ from unittest.mock import AsyncMock
 import pytest
 
 from keypal.config import settings
-from keypal.tools import server
 from keypal.tools.context import ChannelContext, bind
+from keypal.tools.line import images as line_images
 from keypal.tools.server import _list_chat_members, _send_whale_image
 
 
@@ -134,7 +134,7 @@ async def test_send_whale_image_rejects_empty_name():
 
 async def test_send_whale_image_rejects_oversized(monkeypatch):
     event = _FakeTalkEvent()
-    monkeypatch.setattr(server, "_MAX_IMAGE_BYTES", 10)
+    monkeypatch.setattr(line_images, "_MAX_IMAGE_BYTES", 10)
     with bind(_line(event)):
         result = await _call(_send_whale_image, {"name": "剛吃飽"})
 
