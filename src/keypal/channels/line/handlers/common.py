@@ -15,7 +15,8 @@ from keypal.config import settings
 from keypal.tools.context import ChannelContext, bind, line_metadata
 
 if TYPE_CHECKING:
-    from linepy.client.client import SquareMessage, TalkMessage
+    from linepy.client.square_message import SquareMessage
+    from linepy.client.talk_message import TalkMessage
 
 logger = logging.getLogger(__name__)
 

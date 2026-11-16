@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any, Literal
 if TYPE_CHECKING:
     from telegram import Update
 
-    from linepy.client.client import TalkMessage
+    from linepy.client.talk_message import TalkMessage
 
 
 Channel = Literal["telegram", "line"]

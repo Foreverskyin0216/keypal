@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from keypal.tools.context import ChannelContext
-    from linepy.client.client import TalkMessage
+    from linepy.client.talk_message import TalkMessage
 
 
 def _read_bytes(path: str) -> bytes:

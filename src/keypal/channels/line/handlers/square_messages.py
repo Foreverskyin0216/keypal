@@ -29,7 +29,7 @@ from keypal.services.queue import MessageQueue
 from keypal.tools.context import ChannelContext, line_metadata
 
 if TYPE_CHECKING:
-    from linepy.client.client import SquareMessage
+    from linepy.client.square_message import SquareMessage
 
 logger = logging.getLogger(__name__)
 

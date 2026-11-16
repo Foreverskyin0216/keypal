@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock
 
 from keypal.tools.context import ChannelContext, bind
 from keypal.tools.server import _open_thread
-from linepy.client.client import SquareMessage
+from linepy.client.square_message import SquareMessage
 
 # --- SquareMessage.thread_mid extraction ----------------------------------
 

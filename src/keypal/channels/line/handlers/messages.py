@@ -30,7 +30,7 @@ from keypal.services.queue import MessageQueue
 from keypal.tools.context import ChannelContext, line_metadata
 
 if TYPE_CHECKING:
-    from linepy.client.client import TalkMessage
+    from linepy.client.talk_message import TalkMessage
 
 logger = logging.getLogger(__name__)
 

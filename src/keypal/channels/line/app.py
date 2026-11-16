@@ -17,8 +17,8 @@ _MAX_RETRY_DELAY = 600
 
 async def run_line_channel() -> None:
     """Start the LINE channel: login and listen for Talk messages indefinitely."""
-    from linepy.client.client import login_with_password
     from linepy.client.exceptions import InternalError
+    from linepy.client.login_helpers import login_with_password
 
     def _on_pincode(pincode: str) -> None:
         logger.warning(
