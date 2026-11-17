@@ -161,6 +161,8 @@ async def run_agent_turn(
             set_active_ctx(None)
     if channel_ctx.sent_messages > 0 or channel_ctx.no_reply:
         return ""
+    if response.strip() in channel_ctx.sent_texts:
+        return ""
     return response
 
 

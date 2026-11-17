@@ -90,6 +90,35 @@ async def test_reply_streams_text_and_tool_callbacks() -> None:
     assert service.get_usage(1).total_cost_usd == 0.25
 
 
+async def test_reply_handles_camelcase_tool_events() -> None:
+    client = FakeOmpClient(
+        [
+            {
+                "type": "tool_execution_start",
+                "toolCallId": "t1",
+                "toolName": "write",
+                "arguments": {"file_path": "/tmp/camel.txt"},
+            },
+            {
+                "type": "tool_execution_end",
+                "toolCallId": "t1",
+                "toolName": "write",
+                "result": {},
+            },
+            {"type": "agent_end", "isTerminal": True},
+        ]
+    )
+    service = _service_with(client)
+    files: list[str] = []
+
+    async def on_file(path: str) -> None:
+        files.append(path)
+
+    await service.reply(1, "hi", on_file=on_file)
+
+    assert files == ["/tmp/camel.txt"]
+
+
 async def test_reply_passes_images() -> None:
     client = FakeOmpClient([{"type": "agent_end", "isTerminal": True}])
     service = _service_with(client)

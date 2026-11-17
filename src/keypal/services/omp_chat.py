@@ -304,20 +304,24 @@ class OmpChatService:
                         accumulated = final
 
             elif event_type == "tool_execution_start":
-                tool_name = str(event.get("tool_name", ""))
+                tool_name = str(event.get("toolName") or event.get("tool_name") or "")
                 logger.info("OMP tool start: %s", tool_name)
                 args = event.get("args")
+                if not isinstance(args, dict):
+                    args = event.get("arguments")
+                call_id = str(event.get("toolCallId") or event.get("tool_call_id") or "")
                 if isinstance(args, dict):
-                    tool_args[str(event.get("tool_call_id", ""))] = args
+                    tool_args[call_id] = args
                 if on_status is not None:
                     detail = json.dumps(args, ensure_ascii=False) if isinstance(args, dict) else ""
                     with contextlib.suppress(Exception):
                         await on_status(tool_status(tool_name, detail))
 
             elif event_type == "tool_execution_end":
-                tool_name = str(event.get("tool_name", ""))
+                tool_name = str(event.get("toolName") or event.get("tool_name") or "")
                 logger.info("OMP tool end: %s", tool_name)
-                args = tool_args.pop(str(event.get("tool_call_id", "")), {})
+                call_id = str(event.get("toolCallId") or event.get("tool_call_id") or "")
+                args = tool_args.pop(call_id, {})
                 if on_file is not None and tool_name in ("write", "edit"):
                     path = args.get("file_path") or args.get("path")
                     if isinstance(path, str) and path:

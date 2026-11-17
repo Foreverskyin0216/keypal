@@ -71,7 +71,7 @@ async def _send_whale_image(args: dict) -> dict:
                     continue
                 raise
 
-        if caption:
+        if caption and caption.strip() not in ctx.sent_texts:
             if _is_square(event):
                 await client.base.square.send_message(
                     square_chat_mid=event.square_chat_mid,
@@ -82,6 +82,8 @@ async def _send_whale_image(args: dict) -> dict:
                     to=_talk_recipient(event),
                     text=caption,
                 )
+            ctx.sent_texts.append(caption.strip())
+            ctx.sent_messages += 1
     except Exception as e:
         logger.exception("send_whale_image failed for chat %s", ctx.chat_id)
         return _error(f"send_whale_image failed: {e}")

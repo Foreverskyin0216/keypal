@@ -86,6 +86,25 @@ async def test_send_message_line(monkeypatch) -> None:
     assert ctx.sent_messages == 1
 
 
+async def test_send_message_deduplicates_same_text(monkeypatch) -> None:
+    client = FakeLineClient()
+    monkeypatch.setattr("keypal.channels.line.get_client", lambda: client)
+    ctx = ChannelContext(
+        channel="line",
+        chat_id="c_group",
+        user_id="u_sender",
+        raw=FakeLineGroup(),
+    )
+    set_active_ctx(ctx)
+
+    await send_message({"text": "same"})
+    result = await send_message({"text": "same"})
+
+    assert result.get("is_error") is not True
+    assert client.base.talk.messages == [("c_group", "same")]
+    assert ctx.sent_messages == 1
+
+
 async def test_send_message_requires_context() -> None:
     result = await send_message({"text": "hi"})
     assert result["is_error"] is True

@@ -89,6 +89,8 @@ async def send_message(args: dict[str, Any]) -> dict[str, Any]:
         return _error("text must be a non-empty string")
     if len(text) > MAX_MESSAGE_CHARS:
         return _error(f"text is too long (max {MAX_MESSAGE_CHARS} characters)")
+    if text.strip() in ctx.sent_texts:
+        return _ok("already sent")
 
     try:
         if ctx.channel == "telegram":
@@ -110,6 +112,7 @@ async def send_message(args: dict[str, Any]) -> dict[str, Any]:
         return _error(f"send_message failed: {exc}")
 
     ctx.sent_messages += 1
+    ctx.sent_texts.append(text.strip())
     return _ok("sent")
 
 

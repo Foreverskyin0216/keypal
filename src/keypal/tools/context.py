@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
@@ -34,6 +34,7 @@ class ChannelContext:
     reply_to_message_id: int | str | None = None
     raw: Any = None  # Original Update / TalkMessage; adapter casts as needed
     sent_messages: int = 0  # Immediate messages sent by tools during this turn
+    sent_texts: list[str] = field(default_factory=list)  # Texts sent by tools this turn
     no_reply: bool = False  # The agent explicitly chose silence for this turn
 
 
