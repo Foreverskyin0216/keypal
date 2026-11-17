@@ -145,6 +145,7 @@ async def handle_talk_message(event: TalkMessage) -> None:
             channel_ctx=channel_ctx,
         )
         if response:
+            logger.info("LINE talk reply for %s: %d chars", event.to_mid[:16], len(response))
             route = line_metadata(channel_ctx)
             await send_reply(
                 event,
@@ -153,5 +154,7 @@ async def handle_talk_message(event: TalkMessage) -> None:
                 route=route,
                 is_square=False,
             )
+        else:
+            logger.info("LINE talk no final text for %s", event.to_mid[:16])
     except Exception:
         logger.exception("Failed to process LINE message from %s", from_mid)

@@ -139,6 +139,7 @@ async def handle_square_message(event: SquareMessage) -> None:
             channel_ctx=channel_ctx,
         )
         if response:
+            logger.info("LINE square reply for %s: %d chars", square_chat_mid[:16], len(response))
             route = line_metadata(channel_ctx)
             await send_reply(
                 event,
@@ -147,5 +148,7 @@ async def handle_square_message(event: SquareMessage) -> None:
                 route=route,
                 is_square=True,
             )
+        else:
+            logger.info("LINE square no final text for %s", square_chat_mid[:16])
     except Exception:
         logger.exception("Failed to process LINE square message from %s", from_mid)

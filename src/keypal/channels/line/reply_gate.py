@@ -44,12 +44,15 @@ async def should_reply(
         return False
 
     if is_dm:
+        logger.debug("[Gate] chat=%s reply=True reason=dm", chat_id)
         return True
 
     policy = policy_for_chat_type(profile.facts.chat_type)
     if policy == "reserved":
+        logger.info("[Gate] chat=%s reply=False reason=reserved", chat_id)
         return False
     if policy == "always":
+        logger.info("[Gate] chat=%s reply=True reason=always", chat_id)
         return True
 
     recent = format_recent_prefix(
@@ -64,5 +67,5 @@ async def should_reply(
         new_message=new_message,
         system_prompt=system_prompt,
     )
-    logger.debug("[Triage] %s: %s", decision.reason, decision.reply)
+    logger.info("[Gate] chat=%s reply=%s reason=%s", chat_id, decision.reply, decision.reason)
     return decision.reply
