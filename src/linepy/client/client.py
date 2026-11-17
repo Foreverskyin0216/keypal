@@ -155,6 +155,89 @@ class Client(TypedEventEmitter):
         square_chat_data = result.get(1) or result.get("squareChat", {})
         return SquareChat(square_chat_data, self)
 
+    @staticmethod
+    def _extract_square_event_message(event: dict) -> tuple[dict | None, str]:
+        """Extract a SquareMessage payload and sender name from a chat event."""
+        event_type = event.get(3)
+        if event_type is None:
+            event_type = event.get("type")
+        payload = event.get(4) or event.get("payload") or {}
+        if event_type in (0, 1):  # RECEIVE_MESSAGE / SEND_MESSAGE
+            wrapper = payload.get(1 if event_type == 0 else 2) or {}
+            raw = wrapper.get(2) or wrapper.get("squareMessage")
+            sender = wrapper.get(3) or wrapper.get("senderDisplayName") or ""
+            return raw, sender
+        if event_type == 29:  # NOTIFICATION_MESSAGE
+            wrapper = payload.get(30) or payload.get("notificationMessage") or {}
+            raw = wrapper.get(3) or wrapper.get(2) or wrapper.get("squareMessage")
+            sender = wrapper.get(4) or wrapper.get(3) or wrapper.get("senderDisplayName") or ""
+            return raw, sender
+        if event_type == 54:  # NOTIFICATION_THREAD_MESSAGE
+            wrapper = payload.get(52) or payload.get("notificationThreadMessage") or {}
+            raw = wrapper.get(3) or wrapper.get("squareMessage")
+            sender = wrapper.get(4) or wrapper.get("senderDisplayName") or ""
+            return raw, sender
+        return None, ""
+
+    async def fetch_message(
+        self,
+        chat_id: str,
+        message_id: str,
+        *,
+        is_square: bool = False,
+    ) -> TalkMessage | SquareMessage | None:
+        """Fetch one message by id from the recent-message APIs.
+
+        The listener only sees messages while connected; this fallback lets
+        quote resolution recover a message that arrived before a restart or
+        fell out of the in-memory cache. It scans the most recent 100 messages
+        in the chat because LINE exposes no fetch-by-id RPC.
+        """
+        if not chat_id or not message_id:
+            return None
+
+        message: TalkMessage | SquareMessage | None
+
+        if is_square:
+            try:
+                result = await self.base.square.fetch_square_chat_events(chat_id, limit=100)
+            except Exception:
+                logger.exception("Square message fetch failed for chat %s", chat_id[:16])
+                return None
+            events = (result or {}).get(2) or (result or {}).get("events") or []
+            for event in events:
+                if not isinstance(event, dict):
+                    continue
+                raw, sender = self._extract_square_event_message(event)
+                if not raw:
+                    continue
+                message = SquareMessage(raw, self, sender, square_chat_mid_override=chat_id)
+                if str(message.id) == str(message_id):
+                    return message
+            return None
+
+        try:
+            raw_messages = await self.base.talk.get_recent_messages(chat_id, limit=100)
+        except Exception:
+            logger.exception("Talk message fetch failed for chat %s", chat_id[:16])
+            return None
+
+        for raw in raw_messages or []:
+            if not isinstance(raw, dict):
+                continue
+            message = TalkMessage(raw, self)
+            if str(message.id) != str(message_id):
+                continue
+            metadata = message.content_metadata or {}
+            if isinstance(metadata, dict) and metadata.get("e2eeVersion"):
+                try:
+                    raw = await self.base.e2ee.decrypt_e2ee_message(raw)
+                except Exception:
+                    logger.warning("Failed to decrypt fetched message %s", message_id)
+                    return None
+            return TalkMessage(raw, self)
+        return None
+
     async def send_message(
         self,
         to: str,

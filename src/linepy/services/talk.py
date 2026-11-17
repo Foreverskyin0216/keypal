@@ -70,6 +70,32 @@ class TalkService:
             timeout or self.client.config.long_timeout,
         )
 
+    async def get_recent_messages(
+        self,
+        message_box_id: str,
+        limit: int = 100,
+    ) -> list[dict]:
+        """Fetch the most recent messages from a Talk message box.
+
+        getRecentMessagesV2 args:
+            2: string messageBoxId
+            3: i32 messagesCount
+
+        Returns the raw Message structs; callers are responsible for E2EE
+        decryption when contentMetadata.e2eeVersion is present.
+        """
+        result = await self.client.request.request(
+            [
+                [11, 2, message_box_id],
+                [8, 3, limit],
+            ],
+            "getRecentMessagesV2",
+            self.protocol_type,
+            True,
+            self.request_path,
+        )
+        return result or []
+
     async def send_message(
         self,
         to: str,

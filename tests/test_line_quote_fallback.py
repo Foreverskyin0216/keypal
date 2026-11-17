@@ -1,0 +1,130 @@
+"""Quote resolution: cache first, LINE recent-message API on miss."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+from keypal.channels.line import inbound_cache
+from keypal.channels.line.handlers import common
+from linepy.client.client import Client
+from linepy.services.talk import TalkService
+
+
+class _FakeQuotedMessage:
+    sender_display_name = "Alice"
+    from_mid = "u_alice"
+    content_type = 0
+    text = "the original message"
+    id = "msg-1"
+
+
+class _FakeClient:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str, bool]] = []
+
+    async def fetch_message(self, chat_id: str, message_id: str, *, is_square: bool = False):
+        self.calls.append((chat_id, message_id, is_square))
+        return _FakeQuotedMessage()
+
+
+class _FakeRequest:
+    def __init__(self) -> None:
+        self.calls: list[tuple[tuple, dict]] = []
+
+    async def request(self, *args, **kwargs):
+        self.calls.append((args, kwargs))
+        return []
+
+
+class _FakeTalkClient:
+    def __init__(self) -> None:
+        self.request = _FakeRequest()
+
+
+class _FakeTalkAPI:
+    async def get_recent_messages(self, chat_id: str, limit: int = 100):
+        return [{1: "u_alice", 4: "msg-1", 10: "hello from API", 15: 0}]
+
+
+class _FakeSquareAPI:
+    async def fetch_square_chat_events(self, chat_id: str, limit: int = 100):
+        inner = {1: "u_alice", 2: chat_id, 4: "msg-1", 10: "hello from square", 15: 0}
+        raw = {1: inner}
+        event = {3: 0, 4: {1: {2: raw, 3: "Alice"}}}
+        return {2: [event]}
+
+
+def _bare_client(talk=None, square=None) -> Client:
+    client = Client.__new__(Client)
+    client.base = SimpleNamespace(talk=talk, square=square)
+    return client
+
+
+async def test_resolve_quote_fetches_on_cache_miss(monkeypatch) -> None:
+    inbound_cache._CACHE.clear()
+    client = _FakeClient()
+    monkeypatch.setattr(common, "get_client", lambda: client)
+
+    prefix, attachments = await common.resolve_quote("msg-1", "c_chat")
+
+    assert prefix == "[Replied-to message from Alice]: the original message\n\n"
+    assert attachments == []
+    assert client.calls == [("c_chat", "msg-1", False)]
+
+
+async def test_resolve_quote_prefers_cache(monkeypatch) -> None:
+    inbound_cache._CACHE.clear()
+    inbound_cache.record_inbound(
+        "c_chat",
+        inbound_cache.InboundRecord(
+            message_id="msg-1",
+            sender_mid="u_alice",
+            content_type=0,
+            text="cached message",
+            content_metadata={},
+            is_square=False,
+            received_at=float("inf"),
+            sender_display_name="Alice",
+        ),
+    )
+    client = _FakeClient()
+    monkeypatch.setattr(common, "get_client", lambda: client)
+
+    prefix, _attachments = await common.resolve_quote("msg-1", "c_chat")
+
+    assert prefix == "[Replied-to message from Alice]: cached message\n\n"
+    assert client.calls == []
+
+
+async def test_talk_get_recent_messages_uses_message_box_id() -> None:
+    client = _FakeTalkClient()
+    service = TalkService(client)  # type: ignore[arg-type]
+
+    await service.get_recent_messages("c_chat", limit=100)
+
+    payload, kwargs = client.request.calls[0]
+    assert payload[0] == [[11, 2, "c_chat"], [8, 3, 100]]
+    assert payload[1] == "getRecentMessagesV2"
+    assert kwargs == {}
+
+
+async def test_fetch_message_parses_talk_recent_response() -> None:
+    client = _bare_client(talk=_FakeTalkAPI())
+
+    message = await client.fetch_message("c_chat", "msg-1")
+
+    assert message is not None
+    assert message.id == "msg-1"
+    assert message.text == "hello from API"
+    assert message.from_mid == "u_alice"
+
+
+async def test_fetch_message_parses_square_event_response() -> None:
+    client = _bare_client(square=_FakeSquareAPI())
+
+    message = await client.fetch_message("s_chat", "msg-1", is_square=True)
+
+    assert message is not None
+    assert message.id == "msg-1"
+    assert message.text == "hello from square"
+    assert message.sender_display_name == "Alice"

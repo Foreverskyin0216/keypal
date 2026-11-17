@@ -110,7 +110,7 @@ async def handle_square_message(event: SquareMessage) -> None:
     )
     image_catalog = await asyncio.to_thread(render_catalog)
 
-    quote_prefix, attachments = await resolve_quote(related, square_chat_mid)
+    quote_prefix, attachments = await resolve_quote(related, square_chat_mid, is_square=True)
     recent_prefix = format_recent_prefix(square_chat_mid, exclude_message_id=event.id)
     full_text = build_prompt(
         rhythm_text=rhythm_text,

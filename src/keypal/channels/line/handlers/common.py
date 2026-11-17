@@ -85,46 +85,68 @@ def record_inbound_event(
 async def resolve_quote(
     related_message_id: str | None,
     chat_id: str,
+    *,
+    is_square: bool = False,
 ) -> tuple[str, list[tuple[bytes, str]]]:
-    """Translate a quoted message id into prompt prefix + image attachments."""
+    """Translate a quoted message id into prompt prefix + image attachments.
+
+    Prefer the in-memory cache (free); on a miss, ask the LINE API for the
+    chat's recent messages and scan for the id. LINE has no fetch-by-id RPC,
+    so this is the only way to recover quotes after a restart or eviction.
+    """
     if not related_message_id:
         return "", []
-    quoted = lookup(chat_id, related_message_id)
-    if quoted is None:
-        return "", []
 
-    sender = (quoted.sender_display_name or "").strip() or quoted.sender_mid
-    if quoted.content_type == 0:
-        snippet = quoted.text.strip()
+    quoted = lookup(chat_id, related_message_id)
+    if quoted is not None:
+        sender = (quoted.sender_display_name or "").strip() or quoted.sender_mid
+        content_type = quoted.content_type
+        text = quoted.text
+        message_id = quoted.message_id
+        is_square = quoted.is_square
+    else:
+        client = get_client()
+        if client is None:
+            return "", []
+        message = await client.fetch_message(chat_id, related_message_id, is_square=is_square)
+        if message is None:
+            return "", []
+        sender = (getattr(message, "sender_display_name", "") or "").strip() or message.from_mid
+        content_type = message.content_type
+        text = message.text
+        message_id = message.id
+
+    if content_type == 0:
+        snippet = (text or "").strip()
         if not snippet:
             return "", []
         snippet = snippet if len(snippet) <= 500 else snippet[:500] + "…"
         return f"[Replied-to message from {sender}]: {snippet}\n\n", []
 
-    if quoted.content_type == 1:
+    if content_type == 1:
         client = get_client()
         if client is None:
             return "", []
         try:
             data, _meta = await client.base.obs.download_message_data(
-                message_id=quoted.message_id,
+                message_id=message_id,
                 is_preview=False,
-                is_square=quoted.is_square,
+                is_square=is_square,
             )
         except Exception:
-            logger.exception("Failed to download quoted image %s", quoted.message_id)
+            logger.exception("Failed to download quoted image %s", message_id)
             return "", []
         if len(data) > MAX_IMAGE_BYTES:
             logger.warning(
                 "Quoted image %s is %d bytes, exceeds %d limit; skipping attach",
-                quoted.message_id,
+                message_id,
                 len(data),
                 MAX_IMAGE_BYTES,
             )
             return f"[Replied-to image from {sender}, too large to attach]\n\n", []
         return f"[Replied-to image from {sender}]\n\n", [(data, "image/jpeg")]
 
-    type_name = {2: "video", 3: "audio", 14: "file"}.get(quoted.content_type, "media")
+    type_name = {2: "video", 3: "audio", 14: "file"}.get(content_type, "media")
     return f"[Replied-to {type_name} from {sender}]\n\n", []
 
 

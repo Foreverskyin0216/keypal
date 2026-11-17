@@ -70,7 +70,7 @@ async def handle_talk_message(event: TalkMessage) -> None:
     if not authorized(from_mid, label="user"):
         return
 
-    record_inbound_event(event, event.to_mid, is_square=False)
+    record_inbound_event(event, session_mid(event), is_square=False)
 
     profile = await get_or_create_talk_profile_async(event)
     chat_profile.PROFILE_STORE.record_message(profile.facts.chat_id)
@@ -116,7 +116,7 @@ async def handle_talk_message(event: TalkMessage) -> None:
     )
     image_catalog = await asyncio.to_thread(render_catalog)
 
-    quote_prefix, attachments = await resolve_quote(related, event.to_mid)
+    quote_prefix, attachments = await resolve_quote(related, session_mid(event))
     recent_prefix = "" if event.to_type == 0 else format_recent_prefix(event.to_mid, exclude_message_id=event.id)
     full_text = build_prompt(
         rhythm_text=rhythm_text,

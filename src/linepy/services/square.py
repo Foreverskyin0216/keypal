@@ -110,7 +110,7 @@ class SquareService:
     ) -> dict:
         """Fetch Square chat events/messages."""
         request_data = [
-            [11, 1, square_chat_mid],
+            [11, 2, square_chat_mid],  # squareChatMid is field 2
             [8, 4, limit],
             [8, 5, direction],
         ]
