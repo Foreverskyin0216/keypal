@@ -38,6 +38,7 @@ async def run_line_channel() -> None:
             client = await login_with_password(
                 email=settings.line_email,
                 password=settings.line_password,
+                pincode=settings.line_pincode or None,
                 storage_path=str(STORAGE_PATH),
                 on_pincode=_on_pincode,
                 fallback_to_qr=False,

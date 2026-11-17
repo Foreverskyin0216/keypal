@@ -1,5 +1,6 @@
 import argparse
 import asyncio
+import contextlib
 import logging
 import signal
 
@@ -71,9 +72,12 @@ async def _run_all(channels: list[str]) -> None:
                     logger.error("LINE channel stopped with error: %s", exc)
 
         if tg_app is not None:
-            await tg_app.updater.stop()
-            await tg_app.stop()
-            await tg_app.shutdown()
+            with contextlib.suppress(RuntimeError):
+                await tg_app.updater.stop()
+            with contextlib.suppress(RuntimeError):
+                await tg_app.stop()
+            with contextlib.suppress(RuntimeError):
+                await tg_app.shutdown()
 
         logger.info("All channels stopped.")
 
@@ -89,6 +93,10 @@ def main() -> None:
     args = parser.parse_args()
 
     logging.basicConfig(level=settings.log_level, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+    # httpx logs the full Telegram request URL at INFO, which includes the bot
+    # token. Keep HTTP client logs quiet so credentials never reach log files.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
 
     if args.channel == "all":
         channels = ["telegram"]

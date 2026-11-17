@@ -147,6 +147,7 @@ make lint
 | `ENABLE_LINE_SQUARE` | No | `false` | Also listen to Square (OpenChat) events |
 | `LINE_EMAIL` | If `ENABLE_LINE` | — | LINE account email |
 | `LINE_PASSWORD` | If `ENABLE_LINE` | — | LINE account password |
+| `LINE_PINCODE` | No | — | Fixed 6-digit pincode for email login (empty = random each login) |
 | `LINE_BOT_NAME` | No | `香草` | Persona name used in the LINE system prompt |
 | `LINE_IMAGE_DIR` | No | `~/Downloads/whale_png` | Local reaction images; filenames describe when to use them |
 | `ALLOWED_LINE_USERS` | No | — | Comma-separated LINE MIDs (empty = allow all, with warning) |

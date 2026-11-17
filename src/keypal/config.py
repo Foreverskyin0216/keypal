@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     enable_line_square: bool = False  # Listen to Square (OpenChat) events too
     line_email: str = ""
     line_password: str = ""
+    line_pincode: str = ""  # Fixed 6-digit pincode for email login (empty = random)
     line_bot_name: str = "香草"  # Persona name used in the LINE system prompt
     line_image_dir: str = "~/Downloads/whale_png"  # Local reaction images; filenames describe when to use them
     allowed_line_users: str = ""  # Comma-separated LINE MIDs, empty = allow all
