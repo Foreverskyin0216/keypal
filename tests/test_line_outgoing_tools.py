@@ -107,14 +107,24 @@ async def test_send_whale_image_square_uploads_image():
     assert sq.send_message.await_args.kwargs["text"] == "look"
 
 
-async def test_send_whale_image_retries_transient_upload_error():
+async def test_send_whale_image_retries_connection_error():
     event = _FakeSquareEvent(square_chat_mid="m_retry")
-    event._client.base.square.send_image = AsyncMock(side_effect=[httpx.ReadError("boom"), {}])
+    event._client.base.square.send_image = AsyncMock(side_effect=[httpx.ConnectError("boom"), {}])
     with bind(_line(event)):
         result = await _call(_send_whale_image, {"name": "剛吃飽"})
 
     assert result.get("is_error") is None
     assert event._client.base.square.send_image.await_count == 2
+
+
+async def test_send_whale_image_does_not_retry_read_error():
+    event = _FakeSquareEvent(square_chat_mid="m_no_retry")
+    event._client.base.square.send_image = AsyncMock(side_effect=httpx.ReadError("ambiguous"))
+    with bind(_line(event)):
+        result = await _call(_send_whale_image, {"name": "剛吃飽"})
+
+    assert result.get("is_error") is True
+    assert event._client.base.square.send_image.await_count == 1
 
 
 async def test_send_whale_image_missing_name_rejected():

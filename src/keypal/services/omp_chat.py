@@ -305,6 +305,7 @@ class OmpChatService:
 
             elif event_type == "tool_execution_start":
                 tool_name = str(event.get("tool_name", ""))
+                logger.info("OMP tool start: %s", tool_name)
                 args = event.get("args")
                 if isinstance(args, dict):
                     tool_args[str(event.get("tool_call_id", ""))] = args
@@ -315,6 +316,7 @@ class OmpChatService:
 
             elif event_type == "tool_execution_end":
                 tool_name = str(event.get("tool_name", ""))
+                logger.info("OMP tool end: %s", tool_name)
                 args = tool_args.pop(str(event.get("tool_call_id", "")), {})
                 if on_file is not None and tool_name in ("write", "edit"):
                     path = args.get("file_path") or args.get("path")

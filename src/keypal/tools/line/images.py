@@ -61,9 +61,12 @@ async def _send_whale_image(args: dict) -> dict:
                         e2ee=False,
                     )
                 break
-            except (httpx.ReadError, httpx.ConnectError, httpx.TimeoutException) as e:
+            except (httpx.ConnectError, httpx.ConnectTimeout) as e:
+                # Only retry failures that happen before the request is sent.
+                # ReadError/ReadTimeout may mean the server already created the
+                # message, so retrying would duplicate it.
                 if attempt == 0:
-                    logger.warning("send_whale_image transient error; retrying: %s", e)
+                    logger.warning("send_whale_image connection error; retrying: %s", e)
                     await asyncio.sleep(0.5)
                     continue
                 raise
