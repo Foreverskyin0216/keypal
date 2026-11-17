@@ -38,6 +38,7 @@ class _FakeHTTP:
 def _triage_settings(monkeypatch) -> None:
     monkeypatch.setattr(settings, "triage_enabled", True)
     monkeypatch.setattr(settings, "triage_api_key", "test-key")
+    monkeypatch.setattr(settings, "deepseek_api_key", "")
     monkeypatch.setattr(settings, "triage_base_url", "https://api.deepseek.com")
     monkeypatch.setattr(settings, "triage_model", "deepseek-flash")
     monkeypatch.setattr(settings, "triage_timeout_seconds", 10.0)
@@ -79,6 +80,24 @@ async def test_triage_true_response_builds_cache_friendly_payload() -> None:
     assert "[Chat profile]" in user
     assert "[Recent messages]" in user
     assert "[New message]\n[Bob]: 這怎麼用？" in user
+
+
+async def test_triage_uses_persona_system_prompt() -> None:
+    fake = _FakeHTTP({"choices": [{"message": {"content": "true"}}]})
+    service = TriageService(http_client=fake)  # type: ignore[arg-type]
+
+    await service.decide(
+        chat_id="c_group",
+        profile_text="profile",
+        recent_text="recent",
+        new_message="message",
+        system_prompt="PERSONA PROMPT",
+    )
+
+    system = fake.calls[0]["json"]["messages"][0]["content"]
+    assert system.startswith("PERSONA PROMPT")
+    assert "fixed keyword" in system
+    assert "Reply with exactly one word: true or false." in system
 
 
 async def test_triage_false_response() -> None:

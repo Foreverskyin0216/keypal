@@ -45,7 +45,7 @@ def get_reply_lock(chat_id: str) -> asyncio.Lock:
     return lock
 
 
-def _line_prompt() -> str:
+def line_system_prompt() -> str:
     prompt = _render_line_prompt(settings.line_bot_name)
     if settings.line_enable_bashkit:
         prompt += BASHKIT_PROMPT_ADDON
@@ -65,7 +65,7 @@ def _line_allowed_tools() -> list[str] | None:
 
 def _make_text_service(chat_id: str, kind: str | None) -> ChatBackend:
     return create_chat_service(
-        system_prompt=_line_prompt(),
+        system_prompt=line_system_prompt(),
         session_prefix=f"line-{chat_id[:12]}",
         allowed_tools=_line_allowed_tools(),
         enable_keypal_line_tools=True,
@@ -75,7 +75,7 @@ def _make_text_service(chat_id: str, kind: str | None) -> ChatBackend:
 
 def _make_image_service(chat_id: str, kind: str | None) -> ChatBackend:
     return create_chat_service(
-        system_prompt=_line_prompt(),
+        system_prompt=line_system_prompt(),
         session_prefix=f"line-img-{chat_id[:12]}",
         allowed_tools=_line_allowed_tools(),
         enable_keypal_line_tools=True,

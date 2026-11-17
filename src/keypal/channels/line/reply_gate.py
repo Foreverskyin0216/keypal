@@ -1,18 +1,16 @@
-"""Staged reply gate for LINE messages.
+"""Persona-driven reply gate for LINE messages.
 
-Stage 1 is free: DMs, @-mentions, and replies to the bot always pass.
-Stage 2 is the cheap DeepSeek triage call, used only for non-direct
-group/Square messages. The main agent is invoked only after a true decision.
+DMs always pass. Non-direct chats are decided by the cheap triage model, which
+receives the channel's full system prompt (persona, boundaries, and rules) plus
+the chat profile and recent context. There is no name/keyword shortcut.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable
 
 from keypal.channels.line.inbound_cache import format_recent_prefix
 from keypal.channels.line.profile import profile_prefix
-from keypal.channels.line.trigger import should_trigger
 from keypal.config import settings
 from keypal.services.chat_profile import ChatProfile, policy_for_chat_type
 from keypal.services.triage import TriageService
@@ -27,32 +25,25 @@ async def should_reply(
     is_my_message: bool,
     content_type: int,
     text: str,
-    metadata: dict,
-    related_message_id: str | None,
     chat_id: str,
     history_chat_id: str,
     current_message_id: str,
     is_dm: bool,
-    bot_mids: Iterable[str],
-    bot_name: str | None,
     profile: ChatProfile,
     new_message: str,
+    system_prompt: str = "",
 ) -> bool:
-    """Return whether the main agent should handle this message."""
+    """Return whether the main agent should handle this message.
+
+    Non-direct messages go through the persona-aware triage model; a mention
+    or nickname is not treated as an automatic yes. The persona prompt is the
+    same one used by the main agent, so its boundaries and tone participate in
+    the decision.
+    """
     if is_my_message or content_type != 0 or not text.strip():
         return False
 
-    if should_trigger(
-        is_my_message=is_my_message,
-        content_type=content_type,
-        text=text,
-        metadata=metadata,
-        related_message_id=related_message_id,
-        chat_id=chat_id,
-        is_dm=is_dm,
-        bot_mids=bot_mids,
-        bot_name=bot_name,
-    ):
+    if is_dm:
         return True
 
     policy = policy_for_chat_type(profile.facts.chat_type)
@@ -71,6 +62,7 @@ async def should_reply(
         profile_text=profile_prefix(profile),
         recent_text=recent,
         new_message=new_message,
+        system_prompt=system_prompt,
     )
     logger.debug("[Triage] %s: %s", decision.reason, decision.reply)
     return decision.reply

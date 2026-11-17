@@ -32,8 +32,10 @@ TRIAGE_SYSTEM_PROMPT = """\
 You are the reply gate for a chat assistant.
 Decide whether the assistant should reply to the new message.
 
-Consider:
+Use the assistant's persona, boundaries, and the chat context above. Do not
+use a fixed keyword or name list. Consider:
 - Is the message addressed to the assistant, or a follow-up to the assistant?
+- Does the persona suggest it would naturally join this moment?
 - Does it ask a question the assistant can answer, or make a request?
 - Is it casual chatter between other people?
 
@@ -61,7 +63,7 @@ class TriageService:
 
     @property
     def enabled(self) -> bool:
-        return bool(settings.triage_enabled and settings.triage_api_key.strip())
+        return bool(settings.triage_enabled and settings.triage_effective_api_key.strip())
 
     def _budget_reason(self, chat_id: str, now: float) -> str | None:
         times = self._calls[chat_id]
@@ -86,6 +88,7 @@ class TriageService:
         profile_text: str,
         recent_text: str,
         new_message: str,
+        system_prompt: str = "",
     ) -> TriageDecision:
         """Return whether the assistant should reply to this message."""
         if not self.enabled:
@@ -97,6 +100,15 @@ class TriageService:
             return TriageDecision(False, blocked)
 
         self._calls[chat_id].append(now)
+        gate_prompt = TRIAGE_SYSTEM_PROMPT
+        if system_prompt.strip():
+            gate_prompt = (
+                system_prompt.strip()
+                + "\n\n[Reply gate]\n"
+                + "Use the persona, boundaries, and chat context above to decide whether "
+                + "the assistant should reply. Do not rely on a fixed keyword or name list. "
+                + "Reply with exactly one word: true or false."
+            )
         content = (
             profile_text
             + recent_text
@@ -107,7 +119,7 @@ class TriageService:
         payload: dict[str, Any] = {
             "model": settings.triage_model,
             "messages": [
-                {"role": "system", "content": TRIAGE_SYSTEM_PROMPT},
+                {"role": "system", "content": gate_prompt},
                 {"role": "user", "content": content},
             ],
             "max_tokens": settings.triage_max_tokens,
@@ -119,8 +131,8 @@ class TriageService:
 
         try:
             data = await post_chat_completion(
-                base_url=settings.triage_base_url,
-                api_key=settings.triage_api_key,
+                base_url=settings.triage_effective_base_url,
+                api_key=settings.triage_effective_api_key,
                 payload=payload,
                 request_timeout=settings.triage_timeout_seconds,
                 http_client=self._http,

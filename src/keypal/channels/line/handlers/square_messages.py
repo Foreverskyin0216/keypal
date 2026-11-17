@@ -6,7 +6,7 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING
 
-from keypal.channels.line import get_client
+from keypal.channels.line import line_system_prompt
 from keypal.channels.line.handlers.common import (
     RESET_REPLY,
     authorized,
@@ -45,20 +45,6 @@ def _inner_message(raw: dict) -> dict:
     return raw.get(_FIELD_INNER_MESSAGE) or raw.get("message") or raw
 
 
-async def _bot_member_mids_for_square(square_chat_mid: str, event: SquareMessage) -> list[str]:
-    """Resolve the bot's SquareMember MID for this chat."""
-    client = get_client()
-    if client is None:
-        return []
-    try:
-        await event.is_my_message()
-    except Exception:
-        logger.debug("is_my_message lookup failed for square %s", square_chat_mid)
-    cache = getattr(client, "_square_member_mid_cache", {})
-    member_mid = cache.get(square_chat_mid, "")
-    return [member_mid] if member_mid else []
-
-
 async def handle_square_message(event: SquareMessage) -> None:
     from_mid = event.from_mid
     if not authorized(from_mid, label="Square member"):
@@ -86,8 +72,6 @@ async def handle_square_message(event: SquareMessage) -> None:
                 logger.exception("Failed to send /reset acknowledgement")
         return
 
-    bot_mids = await _bot_member_mids_for_square(square_chat_mid, event)
-
     is_my = False
     try:
         is_my = await event.is_my_message()
@@ -102,16 +86,13 @@ async def handle_square_message(event: SquareMessage) -> None:
         is_my_message=is_my,
         content_type=event.content_type,
         text=event.text or "",
-        metadata=event.content_metadata or {},
-        related_message_id=related,
         chat_id=square_chat_mid,
         history_chat_id=square_chat_mid,
         current_message_id=event.id,
         is_dm=False,
-        bot_mids=bot_mids,
-        bot_name=settings.line_bot_name,
         profile=profile,
         new_message=f"[{sender_name}]: {event.text or ''}",
+        system_prompt=line_system_prompt(),
     ):
         return
 
@@ -164,7 +145,6 @@ async def handle_square_message(event: SquareMessage) -> None:
                 response,
                 chat_id=str(route.get("session_mid") or square_chat_mid),
                 route=route,
-                record_chat_id=square_chat_mid,
                 is_square=True,
             )
     except Exception:

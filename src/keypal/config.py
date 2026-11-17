@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     omp_model: str = ""  # Empty = omp's configured/default model
     omp_thinking: str = ""  # off/minimal/low/medium/high/xhigh/max (empty = omp default)
     omp_approval_mode: str = "always-ask"  # omp tools.approvalMode override
+    deepseek_api_key: str = ""  # Direct DeepSeek key; also used by triage/rhythm fallback
+    deepseek_base_url: str = "https://api.deepseek.com"  # Official OpenAI-compatible endpoint
     allowed_tg_users: str = ""  # Comma-separated Telegram user IDs, empty = allow all
     enable_git: bool = False  # Enable /git command and auto-commit
     log_level: str = "INFO"
@@ -96,8 +98,16 @@ class Settings(BaseSettings):
         return [t.strip() for t in self.line_allowed_tools.split(",") if t.strip()]
 
     @property
+    def triage_effective_api_key(self) -> str:
+        return self.triage_api_key or self.deepseek_api_key
+
+    @property
+    def triage_effective_base_url(self) -> str:
+        return self.triage_base_url or self.deepseek_base_url
+
+    @property
     def rhythm_effective_api_key(self) -> str:
-        return self.rhythm_api_key or self.triage_api_key
+        return self.rhythm_api_key or self.triage_api_key or self.deepseek_api_key
 
     @property
     def rhythm_effective_base_url(self) -> str:

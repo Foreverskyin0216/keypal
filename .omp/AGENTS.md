@@ -139,6 +139,8 @@ make lint
 | `OMP_MODEL` | No | — | omp model (empty = omp's configured default; set the DeepSeek selector here) |
 | `OMP_THINKING` | No | — | omp thinking level (`off`/`minimal`/`low`/`medium`/`high`/`xhigh`/`max`) |
 | `OMP_APPROVAL_MODE` | No | `always-ask` | omp tool approval mode override |
+| `DEEPSEEK_API_KEY` | For cloud | — | Direct DeepSeek API key; also used by triage/rhythm |
+| `DEEPSEEK_BASE_URL` | No | `https://api.deepseek.com` | DeepSeek official OpenAI-compatible endpoint |
 | `ALLOWED_TG_USERS` | No | — | Comma-separated Telegram user IDs (empty = allow all). First ID used for notifications. |
 | `ENABLE_GIT` | No | `false` | Enable `/git` command and auto-commit |
 | `LOG_LEVEL` | No | `INFO` | Logging level |
@@ -158,9 +160,9 @@ make lint
 | `PROFILE_POLICY_SQUARE` | No | `balanced` | Default participation policy for Squares/threads |
 | `PROFILE_SUMMARY_MAX_CHARS` | No | `300` | Max characters for an AI-maintained chat summary |
 | `PROFILE_EPOCH_MESSAGES` | No | `30` | Messages between allowed profile summary updates |
-| `TRIAGE_ENABLED` | No | `false` | Enable the cheap staged reply gate for non-direct group/Square messages |
-| `TRIAGE_BASE_URL` | No | `https://api.deepseek.com` | OpenAI-compatible base URL for triage (or a LiteLLM proxy) |
-| `TRIAGE_API_KEY` | If triage enabled | — | API key for the triage endpoint |
+| `TRIAGE_ENABLED` | No | `false` | Enable the persona-aware reply gate for non-direct group/Square messages |
+| `TRIAGE_BASE_URL` | No | `https://api.deepseek.com` | OpenAI-compatible base URL for triage |
+| `TRIAGE_API_KEY` | No | — | Empty = use `DEEPSEEK_API_KEY` |
 | `TRIAGE_MODEL` | No | `deepseek-flash` | Triage model alias |
 | `TRIAGE_TIMEOUT_SECONDS` | No | `10` | Triage request timeout |
 | `TRIAGE_MAX_TOKENS` | No | `4` | Triage output cap (true/false only) |

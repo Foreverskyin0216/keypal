@@ -6,6 +6,7 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING
 
+from keypal.channels.line import line_system_prompt
 from keypal.channels.line.handlers.common import (
     RESET_REPLY,
     authorized,
@@ -63,17 +64,6 @@ async def run_scheduled_prompt(item: ScheduledItem) -> str:
     )
 
 
-def _bot_identity() -> tuple[str, str | None]:
-    """Read the logged-in bot's MID and display name."""
-    from keypal.channels.line import get_client
-
-    client = get_client()
-    if client is None or client.base.profile is None:
-        return "", None
-    profile = client.base.profile
-    return profile.mid, getattr(profile, "display_name", None)
-
-
 async def handle_talk_message(event: TalkMessage) -> None:
     """Handle an incoming Talk message."""
     from_mid = event.from_mid
@@ -96,23 +86,19 @@ async def handle_talk_message(event: TalkMessage) -> None:
             logger.exception("Failed to send /reset acknowledgement")
         return
 
-    bot_mid, bot_name = _bot_identity()
     raw = event.raw or {}
     related = raw.get(_FIELD_RELATED_MESSAGE_ID) or raw.get("relatedMessageId")
     if not await should_reply(
         is_my_message=event.is_my_message,
         content_type=event.content_type,
         text=event.text or "",
-        metadata=event.content_metadata or {},
-        related_message_id=related,
         chat_id=event.to_mid,
         history_chat_id=event.to_mid,
         current_message_id=event.id,
         is_dm=event.to_type == 0,
-        bot_mids=[bot_mid] if bot_mid else [],
-        bot_name=bot_name,
         profile=profile,
         new_message=f"[{from_mid}]: {event.text or ''}",
+        system_prompt=line_system_prompt(),
     ):
         return
 
@@ -165,7 +151,6 @@ async def handle_talk_message(event: TalkMessage) -> None:
                 response,
                 chat_id=str(route.get("session_mid") or event.to_mid),
                 route=route,
-                record_chat_id=event.to_mid,
                 is_square=False,
             )
     except Exception:

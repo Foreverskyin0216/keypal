@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import time
 from typing import TYPE_CHECKING, Any
@@ -10,7 +9,6 @@ from typing import TYPE_CHECKING, Any
 from keypal.channels.line import get_client, pick_chat_service
 from keypal.channels.line.inbound_cache import InboundRecord, lookup, record_inbound
 from keypal.channels.line.mentions import build_mention_metadata
-from keypal.channels.line.trigger import record_bot_message
 from keypal.config import settings
 from keypal.tools.context import ChannelContext, bind, line_metadata
 
@@ -61,23 +59,6 @@ def session_mid(event: TalkMessage) -> str:
 
 def is_reset_command(text: str) -> bool:
     return text.strip().lower() in RESET_COMMANDS
-
-
-def extract_sent_id(reply_result: object) -> str | None:
-    """Pull a sent message id from Talk's flat or Square's nested response."""
-    if not isinstance(reply_result, dict):
-        return None
-    direct = reply_result.get(4) or reply_result.get("id")
-    if direct:
-        return str(direct)
-    sq = reply_result.get(1) or reply_result.get("squareMessage")
-    if isinstance(sq, dict):
-        msg = sq.get(1) or sq.get("message")
-        if isinstance(msg, dict):
-            nested = msg.get(4) or msg.get("id")
-            if nested:
-                return str(nested)
-    return None
 
 
 def record_inbound_event(
@@ -204,10 +185,9 @@ async def send_reply(
     *,
     chat_id: str,
     route: dict[str, Any],
-    record_chat_id: str,
     is_square: bool,
 ) -> dict:
-    """Send a final reply with mention metadata and record the sent message id."""
+    """Send a final reply with mention metadata."""
     client = getattr(event, "_client", None)
     mention_meta: dict[str, str] = {}
     if client is not None:
@@ -218,7 +198,4 @@ async def send_reply(
     else:
         sent = await event.reply(text, content_metadata=mention_meta or None)
 
-    sent_id = extract_sent_id(sent)
-    if sent_id:
-        await asyncio.to_thread(record_bot_message, record_chat_id, sent_id)
     return sent

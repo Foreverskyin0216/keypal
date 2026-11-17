@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 
 from keypal.tools.line.common import _error, _is_square, _line_ctx, _ok
@@ -67,7 +66,4 @@ async def _open_thread(args: dict) -> dict:
     if not thread_mid:
         return _error(f"Root message {root_id} was sent, but the server did not return a thread_mid.")
 
-    from keypal.channels.line.trigger import record_bot_message
-
-    await asyncio.to_thread(record_bot_message, chat_mid, root_id)
     return _ok(f"Sent root message {root_id} and opened thread {thread_mid}.")

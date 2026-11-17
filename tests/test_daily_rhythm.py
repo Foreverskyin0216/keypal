@@ -56,6 +56,7 @@ def _rhythm_settings(monkeypatch) -> None:
     monkeypatch.setattr(settings, "rhythm_drama_percent", 20)
     monkeypatch.setattr(settings, "rhythm_api_key", "")
     monkeypatch.setattr(settings, "triage_api_key", "")
+    monkeypatch.setattr(settings, "deepseek_api_key", "")
     monkeypatch.setattr(settings, "rhythm_base_url", "")
     monkeypatch.setattr(settings, "triage_base_url", "https://api.deepseek.com")
     monkeypatch.setattr(settings, "rhythm_model", "")

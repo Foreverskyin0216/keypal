@@ -2,15 +2,11 @@
 
 from __future__ import annotations
 
-import pytest
-
-from keypal.channels.line import inbound_cache, reply_gate, trigger
+from keypal.channels.line import reply_gate
 from keypal.channels.line.reply_gate import should_reply
 from keypal.config import settings
 from keypal.services.chat_profile import ChatFacts, ChatProfile
 from keypal.services.triage import TriageDecision
-
-BOT_MID = "u" + "0" * 32
 
 
 class _FakeTriage:
@@ -40,29 +36,16 @@ def _kwargs(profile: ChatProfile, **overrides) -> dict:
         "is_my_message": False,
         "content_type": 0,
         "text": "hello",
-        "metadata": {},
-        "related_message_id": None,
         "chat_id": "c_group",
         "history_chat_id": "c_group",
         "current_message_id": "m1",
         "is_dm": False,
-        "bot_mids": [BOT_MID],
-        "bot_name": "香草",
         "profile": profile,
         "new_message": "[Alice]: hello",
+        "system_prompt": "PERSONA PROMPT",
     }
     data.update(overrides)
     return data
-
-
-@pytest.fixture(autouse=True)
-def _reset_state(monkeypatch, tmp_path):
-    monkeypatch.setattr(trigger, "_PERSIST_PATH", tmp_path / "line_bot_msg_ids.json")
-    trigger._reset_for_tests()
-    inbound_cache._reset_for_tests()
-    yield
-    trigger._reset_for_tests()
-    inbound_cache._reset_for_tests()
 
 
 async def test_dm_always_passes_without_triage(monkeypatch) -> None:
@@ -70,28 +53,6 @@ async def test_dm_always_passes_without_triage(monkeypatch) -> None:
     monkeypatch.setattr(reply_gate, "_triage", fake)
 
     result = await should_reply(**_kwargs(_profile("dm"), is_dm=True))
-
-    assert result is True
-    assert fake.calls == []
-
-
-async def test_mention_passes_without_triage(monkeypatch) -> None:
-    fake = _FakeTriage(False)
-    monkeypatch.setattr(reply_gate, "_triage", fake)
-    metadata = {"MENTION": f'{{"MENTIONEES":[{{"M":"{BOT_MID}"}}]}}'}
-
-    result = await should_reply(**_kwargs(_profile(), metadata=metadata))
-
-    assert result is True
-    assert fake.calls == []
-
-
-async def test_reply_to_bot_passes_without_triage(monkeypatch) -> None:
-    fake = _FakeTriage(False)
-    monkeypatch.setattr(reply_gate, "_triage", fake)
-    trigger.record_bot_message("c_group", "BOT-MSG")
-
-    result = await should_reply(**_kwargs(_profile(), related_message_id="BOT-MSG"))
 
     assert result is True
     assert fake.calls == []
@@ -132,6 +93,7 @@ async def test_balanced_policy_uses_triage_true(monkeypatch) -> None:
     assert call["chat_id"] == "c_group"
     assert "[Chat profile]" in call["profile_text"]
     assert call["new_message"] == "[Alice]: hello"
+    assert call["system_prompt"] == "PERSONA PROMPT"
 
 
 async def test_balanced_policy_uses_triage_false(monkeypatch) -> None:
@@ -143,6 +105,24 @@ async def test_balanced_policy_uses_triage_false(monkeypatch) -> None:
 
     assert result is False
     assert len(fake.calls) == 1
+
+
+async def test_nickname_is_not_a_keyword_shortcut(monkeypatch) -> None:
+    fake = _FakeTriage(False)
+    monkeypatch.setattr(reply_gate, "_triage", fake)
+    monkeypatch.setattr(settings, "profile_policy_group", "balanced")
+
+    result = await should_reply(
+        **_kwargs(
+            _profile(),
+            text="藍色大肥魚",
+            new_message="[Alice]: 藍色大肥魚",
+        )
+    )
+
+    assert result is False
+    assert len(fake.calls) == 1
+    assert fake.calls[0]["system_prompt"] == "PERSONA PROMPT"
 
 
 async def test_non_text_and_empty_never_call_triage(monkeypatch) -> None:

@@ -96,12 +96,13 @@ profiles; set only these global defaults:
 | Value | Behavior |
 |-------|----------|
 | `always` | Every non-direct message invokes the main agent. Use with care. |
-| `proactive` | Non-direct messages go through triage; the bot leans toward joining. |
-| `balanced` | Non-direct messages go through triage; reply only when the gate says yes. |
-| `reserved` | Non-direct messages are ignored; only DM, @-mention, or reply-to-bot trigger. |
+| `proactive` | Non-direct messages go through the persona-aware triage gate. |
+| `balanced` | Non-direct messages go through the persona-aware triage gate. |
+| `reserved` | Non-direct messages are ignored; only DMs reply automatically. |
 
-Unknown policy values behave like `balanced`. Direct messages, @-mentions,
-and replies to the bot always bypass the policy gate.
+Unknown policy values behave like `balanced`. Direct messages always bypass
+the policy gate. There is no name/keyword shortcut: non-direct messages are
+judged by the triage model using the full channel persona prompt.
 
 #### Per-chat profile fields
 
@@ -136,16 +137,18 @@ policy: balanced
 summary: 固定週末爬山；最近在討論合歡山路線。
 ```
 
-### Staged triage
+### Persona-aware reply gate
 
-Non-direct group/Square messages can be classified by a cheap
-OpenAI-compatible model before the main agent is invoked:
+Non-direct group/Square messages are classified by a cheap OpenAI-compatible
+model before the main agent is invoked. The gate receives the channel's full
+system prompt (persona, boundaries, and rules), the chat profile, and recent
+context; there is no fixed name/keyword list.
 
 | Variable | Default | Notes |
 |----------|---------|-------|
-| `TRIAGE_ENABLED` | `false` | Enable the staged reply gate. |
-| `TRIAGE_BASE_URL` | `https://api.deepseek.com` | OpenAI-compatible base URL, or a LiteLLM proxy. |
-| `TRIAGE_API_KEY` | — | Required when triage is enabled. |
+| `TRIAGE_ENABLED` | `false` | Enable the persona-aware reply gate. |
+| `TRIAGE_BASE_URL` | `https://api.deepseek.com` | OpenAI-compatible base URL. |
+| `TRIAGE_API_KEY` | — | Empty = use `DEEPSEEK_API_KEY`. |
 | `TRIAGE_MODEL` | `deepseek-flash` | Model alias used for the gate. |
 | `TRIAGE_TIMEOUT_SECONDS` | `10` | Request timeout. |
 | `TRIAGE_MAX_TOKENS` | `4` | Output cap; the gate only needs `true` or `false`. |
@@ -155,8 +158,8 @@ OpenAI-compatible model before the main agent is invoked:
 | `TRIAGE_COOLDOWN_SECONDS` | `30` | Quiet period after a positive decision. |
 | `TRIAGE_RECENT_MESSAGES` | `20` | Recent messages included in the triage prompt. |
 
-Direct messages, @-mentions, and replies to the bot bypass triage. If triage
-is disabled or has no API key, non-direct group messages stay silent.
+Direct messages bypass the gate. If the gate is disabled or has no API key,
+non-direct group messages stay silent.
 
 ### Daily rhythm
 
