@@ -60,6 +60,13 @@ per-feature knobs most people need.
 | `LINE_BASHKIT_DMS_ONLY` | No | `true` | Refuse bashkit in groups/rooms/Squares |
 | `LINE_BASHKIT_RATE_LIMIT` | No | `10` | Max bashkit calls per user per minute |
 
+### Model credentials
+
+Keypal does not call the model directly; omp resolves the provider key. Use
+`omp auth` / `omp login` to store it, or set `LITELLM_API_KEY` /
+`DEEPSEEK_API_KEY` in `.env` as a fallback. Keypal ignores those extra
+variables.
+
 ### Chat profiles
 
 Every chat gets an auto-generated profile. You do **not** write per-chat

@@ -31,6 +31,16 @@ def test_allowed_tg_user_ids_single(monkeypatch: pytest.MonkeyPatch) -> None:
     assert s.allowed_tg_user_ids == {123456789}
 
 
+def test_ignores_omp_provider_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TG_BOT_TOKEN", "test-token")
+    monkeypatch.setenv("LITELLM_API_KEY", "dummy-key")
+
+    from keypal.config import Settings
+
+    s = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert s.tg_bot_token == "test-token"
+
+
 def test_default_values(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TG_BOT_TOKEN", "test-token")
     # Remove .env file influence

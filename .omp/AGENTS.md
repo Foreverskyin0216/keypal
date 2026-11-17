@@ -189,6 +189,14 @@ make lint
 | `LINE_BASHKIT_RATE_LIMIT` | No | `10` | Max bashkit calls per user per minute |
 | `LINE_ALLOWED_TOOLS` | No | `WebSearch,WebFetch` | Comma-separated built-in tool allowlist for LINE. Default locks the channel to web search / fetch only (no Bash/Read/Write) since LINE groups expose the bot to non-owner users. Set to empty string to lift the restriction. LINE host tools are registered separately. |
 
+### Model credentials
+
+Keypal does not call the model directly, so its `Settings` does not read API
+keys. omp resolves provider credentials from its own auth store
+(`omp auth` / `omp login`) first, or from `LITELLM_API_KEY` /
+`DEEPSEEK_API_KEY` in the project `.env` as a fallback. Keypal ignores those
+extra variables.
+
 ## Conventions
 
 - Use `async`/`await` everywhere — no blocking I/O in the event loop.
