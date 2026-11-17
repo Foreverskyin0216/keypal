@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     triage_temperature: float = 0.0
     triage_disable_thinking: bool = True
     triage_max_calls_per_minute: int = 12
-    triage_cooldown_seconds: int = 30
+    triage_cooldown_seconds: int = 0
     triage_recent_messages: int = 20
     # Daily life rhythm. Generated once per local day, then injected as a
     # stable block. Uses the triage endpoint/key when rhythm-specific values

@@ -171,7 +171,7 @@ make lint
 | `TRIAGE_TEMPERATURE` | No | `0` | Triage temperature |
 | `TRIAGE_DISABLE_THINKING` | No | `true` | Send `thinking: disabled` for DeepSeek |
 | `TRIAGE_MAX_CALLS_PER_MINUTE` | No | `12` | Per-chat triage budget |
-| `TRIAGE_COOLDOWN_SECONDS` | No | `30` | Quiet period after a positive triage decision |
+| `TRIAGE_COOLDOWN_SECONDS` | No | `0` | Quiet period after a positive decision; `0` judges every message |
 | `TRIAGE_RECENT_MESSAGES` | No | `20` | Recent messages included in the triage prompt |
 | `RHYTHM_ENABLED` | No | `true` | Generate one daily life rhythm and inject it into prompts |
 | `RHYTHM_TIMEZONE` | No | `Asia/Taipei` | Local timezone used for the daily date and current time |
