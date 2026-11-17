@@ -79,6 +79,7 @@ class OBS:
             "type": "image" if obj_type == "gif" else obj_type,
             "ver": "2.0",
             "name": filename,
+            "oid": oid or "reqseq",
         }
 
         # Add type-specific params
@@ -90,11 +91,12 @@ class OBS:
         if params:
             obs_params.update(params)
 
-        # Build URL
+        # Build URL. Reqseq uploads need the literal /reqseq path segment;
+        # the server uses it to create the message from the uploaded object.
         if oid:
             url = f"https://{self.OBS_HOST}/r/{obs_path}/{oid}"
         else:
-            url = f"https://{self.OBS_HOST}/r/{obs_path}"
+            url = f"https://{self.OBS_HOST}/r/{obs_path}/reqseq"
 
         # Build headers
         headers: dict[str, str] = {
@@ -165,10 +167,13 @@ class OBS:
         params["tomid"] = to
         params["type"] = "image" if obj_type == "gif" else obj_type
 
+        # Square chats use the g2 namespace; Talk DMs/groups/rooms use talk.
+        # This mirrors linejs uploadObjTalk's to[0] check.
+        service = "g2" if to[:1] in ("m", "t") else "talk"
         return await self.upload_object(
             data=data,
             obj_type=obj_type,
-            obs_path="talk/m",
+            obs_path=f"{service}/m",
             oid=oid,
             filename=filename,
             params=params,
