@@ -27,13 +27,43 @@ make run               # Start bot (foreground)
 
 ## Environment Variables
 
+The canonical, always-up-to-date variable table lives in
+[`CLAUDE.md`](CLAUDE.md#environment-variables); [`.env.example`](.env.example)
+is the copy-paste template. This README keeps only the core variables and the
+per-feature knobs most people need.
+
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `TG_BOT_TOKEN` | Yes | — | Telegram bot token from [@BotFather](https://t.me/BotFather) |
-| `CLAUDE_MODEL` | No | `sonnet` | Claude model to use |
+| `CLAUDE_MODEL` | No | `sonnet` | Default Claude model |
+| `TG_CLAUDE_MODEL` | No | — | Telegram model override (empty = `CLAUDE_MODEL`) |
+| `HARNESS` | No | `claude` | Agent runtime: `claude` or `omp` |
+| `OMP_BIN` | No | `omp` | omp executable |
+| `OMP_MODEL` | No | — | omp model (empty = omp default) |
+| `OMP_THINKING` | No | — | omp thinking level |
+| `OMP_APPROVAL_MODE` | No | `always-ask` | omp tool approval mode |
 | `ALLOWED_TG_USERS` | No | — | Comma-separated user IDs for access control (empty = allow all) |
 | `ENABLE_GIT` | No | `false` | Enable `/git` command for commit/push management |
 | `LOG_LEVEL` | No | `INFO` | Logging level |
+| `PUBLIC_DOMAIN` | No | — | Public domain used in generated links/prototypes |
+
+### LINE channel
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `ENABLE_LINE` | No | `false` | Start the LINE channel alongside Telegram |
+| `ENABLE_LINE_SQUARE` | No | `false` | Also listen to Square (OpenChat) events |
+| `LINE_EMAIL` | If LINE enabled | — | LINE account email |
+| `LINE_PASSWORD` | If LINE enabled | — | LINE account password |
+| `ALLOWED_LINE_USERS` | No | — | Comma-separated LINE MIDs (empty = allow all, with warning) |
+| `LINE_BOT_NAME` | No | `香草` | Persona name in the LINE system prompt |
+| `LINE_CLAUDE_MODEL` | No | — | LINE text model override (empty = `sonnet`) |
+| `LINE_IMAGE_CLAUDE_MODEL` | No | — | LINE image-turn model override (empty = `sonnet`) |
+| `LINE_IMAGE_DIR` | No | `~/Downloads/whale_png` | Local reaction images |
+| `LINE_ALLOWED_TOOLS` | No | safe tools + LINE tools | Tool allowlist; empty = SDK default |
+| `LINE_ENABLE_BASHKIT` | No | `false` | Enable the sandboxed bashkit tool for LINE |
+| `LINE_BASHKIT_DMS_ONLY` | No | `true` | Refuse bashkit in groups/rooms/Squares |
+| `LINE_BASHKIT_RATE_LIMIT` | No | `10` | Max bashkit calls per user per minute |
 
 ### Chat profiles
 

@@ -5,6 +5,10 @@ from pathlib import Path
 from keypal.channels.line import service_reaper, set_client
 from keypal.channels.line.handlers.messages import handle_talk_message
 from keypal.channels.line.handlers.square_messages import handle_square_message
+from keypal.channels.line.mentions import (
+    invalidate_members_on_square_event,
+    invalidate_members_on_talk_event,
+)
 from keypal.config import settings
 
 logger = logging.getLogger(__name__)
@@ -67,8 +71,10 @@ async def run_line_channel() -> None:
             await handle_square_message(event)  # type: ignore[arg-type]
 
         client.on("message", on_message)
+        client.on("event", invalidate_members_on_talk_event)
         if settings.enable_line_square:
             client.on("square:message", on_square_message)
+            client.on("square:event", invalidate_members_on_square_event)
 
         client.listen(talk=True, square=settings.enable_line_square)
         logger.info(

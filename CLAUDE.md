@@ -143,14 +143,17 @@ make lint
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `TG_BOT_TOKEN` | Yes | — | Telegram bot token |
-| `CLAUDE_MODEL` | No | `sonnet` | Claude model to use |
+| `CLAUDE_MODEL` | No | `sonnet` | Default Claude model |
+| `TG_CLAUDE_MODEL` | No | — | Telegram model override (empty = `CLAUDE_MODEL`) |
 | `HARNESS` | No | `claude` | Agent runtime: `claude` (Claude Agent SDK) or `omp` (oh-my-pi RPC mode) |
 | `OMP_BIN` | No | `omp` | omp executable |
 | `OMP_MODEL` | No | — | omp model (empty = omp's configured default) |
 | `OMP_THINKING` | No | — | omp thinking level (`off`/`minimal`/`low`/`medium`/`high`/`xhigh`/`max`) |
-| `OMP_APPROVAL_MODE` | No | `yolo` | omp tool approval mode override |
+| `OMP_APPROVAL_MODE` | No | `always-ask` | omp tool approval mode override |
 | `ALLOWED_TG_USERS` | No | — | Comma-separated Telegram user IDs (empty = allow all). First ID used for notifications. |
+| `ENABLE_GIT` | No | `false` | Enable `/git` command and auto-commit |
 | `LOG_LEVEL` | No | `INFO` | Logging level |
+| `PUBLIC_DOMAIN` | No | — | Public domain used in generated links/prototypes |
 | `ENABLE_LINE` | No | `false` | Start the LINE channel alongside Telegram |
 | `ENABLE_LINE_SQUARE` | No | `false` | Also listen to Square (OpenChat) events |
 | `LINE_EMAIL` | If `ENABLE_LINE` | — | LINE account email |
@@ -195,8 +198,9 @@ make lint
 | `LINE_ENABLE_BASHKIT` | No | `false` | Enable the sandboxed bashkit tool for LINE |
 | `LINE_BASHKIT_DMS_ONLY` | No | `true` | Refuse bashkit in groups/rooms/Squares |
 | `LINE_BASHKIT_RATE_LIMIT` | No | `10` | Max bashkit calls per user per minute |
-| `LINE_CLAUDE_MODEL` | No | — | Override model for LINE (empty = use `CLAUDE_MODEL`) |
-| `LINE_ALLOWED_TOOLS` | No | `WebSearch,WebFetch` | Comma-separated tool allowlist for LINE. Default locks the channel to safe tools (no Bash/Read/Write) since LINE groups expose the bot to non-owner users. Set to empty string to lift the restriction. |
+| `LINE_CLAUDE_MODEL` | No | — | LINE text model override (empty = `sonnet`) |
+| `LINE_IMAGE_CLAUDE_MODEL` | No | — | LINE image-turn model override (empty = `sonnet`) |
+| `LINE_ALLOWED_TOOLS` | No | safe tools + LINE tools | Comma-separated tool allowlist for LINE. Default locks the channel to safe web tools plus LINE MCP tools (no Bash/Read/Write) since LINE groups expose the bot to non-owner users. Set to empty string to lift the restriction. |
 
 ## Conventions
 

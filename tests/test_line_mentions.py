@@ -7,7 +7,13 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from keypal.channels.line.mentions import build_mention_metadata, reset_cache_for_tests
+from keypal.channels.line.mentions import (
+    build_mention_metadata,
+    invalidate_members_cache,
+    invalidate_members_on_square_event,
+    invalidate_members_on_talk_event,
+    reset_cache_for_tests,
+)
 from keypal.channels.line.sender import send_line_text
 
 
@@ -135,3 +141,47 @@ async def test_send_line_text_passes_mention_metadata() -> None:
     metadata = call.kwargs["content_metadata"]
     assert "MENTION" in metadata
     assert json.loads(metadata["MENTION"])["MENTIONEES"][0]["M"] == "u_alice"
+
+
+async def test_talk_membership_event_invalidates_member_cache() -> None:
+    client = _FakeClient()
+    await build_mention_metadata(client, "c_group", _talk_meta(), "@Alice hi")
+    await build_mention_metadata(client, "c_group", _talk_meta(), "@Alice hi")
+    assert client.base.talk.get_chat.await_count == 1
+
+    invalidate_members_on_talk_event({3: 13})  # NOTIFIED_INVITE_INTO_GROUP
+
+    await build_mention_metadata(client, "c_group", _talk_meta(), "@Alice hi")
+    assert client.base.talk.get_chat.await_count == 2
+
+
+async def test_square_membership_event_invalidates_member_cache() -> None:
+    client = _FakeClient()
+    await build_mention_metadata(client, "m_chat", _square_meta(), "@Alice hi")
+    await build_mention_metadata(client, "m_chat", _square_meta(), "@Alice hi")
+    assert client.base.square.get_square_chat_members.await_count == 1
+
+    invalidate_members_on_square_event({3: 3})  # NOTIFIED_INVITE_INTO_SQUARE_CHAT
+
+    await build_mention_metadata(client, "m_chat", _square_meta(), "@Alice hi")
+    assert client.base.square.get_square_chat_members.await_count == 2
+
+
+async def test_non_membership_event_keeps_member_cache() -> None:
+    client = _FakeClient()
+    await build_mention_metadata(client, "c_group", _talk_meta(), "@Alice hi")
+
+    invalidate_members_on_talk_event({3: 26})  # RECEIVE_MESSAGE
+
+    await build_mention_metadata(client, "c_group", _talk_meta(), "@Alice hi")
+    assert client.base.talk.get_chat.await_count == 1
+
+
+async def test_manual_cache_invalidation() -> None:
+    client = _FakeClient()
+    await build_mention_metadata(client, "c_group", _talk_meta(), "@Alice hi")
+
+    invalidate_members_cache()
+
+    await build_mention_metadata(client, "c_group", _talk_meta(), "@Alice hi")
+    assert client.base.talk.get_chat.await_count == 2

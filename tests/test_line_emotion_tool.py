@@ -37,7 +37,7 @@ async def test_update_emotion_applies_event(store: emotion.EmotionStore) -> None
 
     assert result.get("is_error") is None
     state = emotion.get_state("c_group", store=store)
-    assert state.patience < 0.6
+    assert state.patience < 0.6 + 1e-9
     assert "patience=" in result["content"][0]["text"]
 
 

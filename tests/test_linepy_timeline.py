@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from linepy.client.exceptions import InternalError
-from linepy.services.timeline import TimelineService
+from linepy.services.timeline import CHANNEL_TOKEN_TTL_SECONDS, TimelineService
 
 
 class _FakeResponse:
@@ -40,6 +40,22 @@ class _FakeHTTP:
     ) -> _FakeResponse:
         self.calls.append({"method": method, "url": url, "headers": headers, "content": content})
         return _FakeResponse(self.data, self.status_code)
+
+
+class _SequenceHTTP:
+    def __init__(self, responses: list[_FakeResponse]) -> None:
+        self.responses = responses
+        self.calls: list[dict] = []
+
+    async def request(
+        self,
+        method: str,
+        url: str,
+        headers: dict[str, str],
+        content: str | None = None,
+    ) -> _FakeResponse:
+        self.calls.append({"method": method, "url": url, "headers": headers, "content": content})
+        return self.responses.pop(0)
 
 
 def _client() -> SimpleNamespace:
@@ -106,6 +122,85 @@ async def test_create_note_post_rejects_missing_channel_token() -> None:
 
     with pytest.raises(InternalError, match="channelAccessToken missing"):
         await service.create_note_post("c_group", "hello")
+
+
+async def test_channel_token_is_reused_within_ttl() -> None:
+    client = _client()
+    fake = _FakeHTTP({"code": 0})
+    service = TimelineService(client, http_client=fake)  # type: ignore[arg-type]
+
+    await service.get_note_post("c_group", "p1")
+    await service.get_note_post("c_group", "p2")
+
+    client.channel.approve_channel_and_issue_channel_token.assert_awaited_once_with("1341209850")
+
+
+async def test_channel_token_refreshes_after_ttl() -> None:
+    client = _client()
+    client.channel.approve_channel_and_issue_channel_token = AsyncMock(
+        side_effect=[{5: "channel-token-1"}, {5: "channel-token-2"}]
+    )
+    fake = _FakeHTTP({"code": 0})
+    service = TimelineService(client, http_client=fake)  # type: ignore[arg-type]
+
+    await service.get_note_post("c_group", "p1")
+    assert service._channel_token_issued_at is not None
+    service._channel_token_issued_at -= CHANNEL_TOKEN_TTL_SECONDS + 1
+    await service.get_note_post("c_group", "p2")
+
+    assert client.channel.approve_channel_and_issue_channel_token.await_count == 2
+    assert fake.calls[1]["headers"]["x-line-channeltoken"] == "channel-token-2"
+
+
+async def test_channel_token_cache_is_bound_to_auth_identity() -> None:
+    client = _client()
+    client.channel.approve_channel_and_issue_channel_token = AsyncMock(
+        side_effect=[{5: "channel-token-1"}, {5: "channel-token-2"}]
+    )
+    fake = _FakeHTTP({"code": 0})
+    service = TimelineService(client, http_client=fake)  # type: ignore[arg-type]
+
+    await service.get_note_post("c_group", "p1")
+    client.auth_token = "new-access-token"
+    await service.get_note_post("c_group", "p2")
+
+    assert client.channel.approve_channel_and_issue_channel_token.await_count == 2
+    assert fake.calls[1]["headers"]["x-line-channeltoken"] == "channel-token-2"
+
+
+async def test_401_invalidates_token_and_retries_once() -> None:
+    client = _client()
+    client.channel.approve_channel_and_issue_channel_token = AsyncMock(
+        side_effect=[{5: "channel-token-1"}, {5: "channel-token-2"}]
+    )
+    fake = _SequenceHTTP([_FakeResponse({"code": 0}, status_code=401), _FakeResponse({"code": 0})])
+    service = TimelineService(client, http_client=fake)  # type: ignore[arg-type]
+
+    await service.get_note_post("c_group", "p1")
+
+    assert len(fake.calls) == 2
+    assert fake.calls[0]["headers"]["x-line-channeltoken"] == "channel-token-1"
+    assert fake.calls[1]["headers"]["x-line-channeltoken"] == "channel-token-2"
+    assert client.channel.approve_channel_and_issue_channel_token.await_count == 2
+
+
+async def test_401_after_refresh_raises_without_loop() -> None:
+    client = _client()
+    client.channel.approve_channel_and_issue_channel_token = AsyncMock(
+        side_effect=[{5: "channel-token-1"}, {5: "channel-token-2"}]
+    )
+    fake = _SequenceHTTP(
+        [
+            _FakeResponse({"code": 0}, status_code=401),
+            _FakeResponse({"code": 0}, status_code=401),
+        ]
+    )
+    service = TimelineService(client, http_client=fake)  # type: ignore[arg-type]
+
+    with pytest.raises(InternalError, match="unauthorized after token refresh"):
+        await service.get_note_post("c_group", "p1")
+
+    assert len(fake.calls) == 2
 
 
 async def test_create_note_post_raises_on_error_code() -> None:

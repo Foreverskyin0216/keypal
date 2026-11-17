@@ -17,6 +17,73 @@ logger = logging.getLogger(__name__)
 _CACHE_TTL_SECONDS = 300
 _MEMBERS_CACHE: dict[str, tuple[float, list[dict[str, str]]]] = {}
 
+# Raw OpType values that can change a Talk chat's members or display names.
+# Membership events clear the whole small cache; parsing per-chat ids from
+# every payload variant is not worth the complexity.
+_TALK_MEMBERSHIP_EVENTS = frozenset(
+    {
+        2,  # NOTIFIED_UPDATE_PROFILE
+        5,  # NOTIFIED_ADD_CONTACT
+        11,  # NOTIFIED_UPDATE_GROUP
+        13,  # NOTIFIED_INVITE_INTO_GROUP
+        15,  # NOTIFIED_LEAVE_GROUP
+        17,  # NOTIFIED_ACCEPT_GROUP_INVITATION
+        19,  # NOTIFIED_KICKOUT_FROM_GROUP
+        22,  # NOTIFIED_INVITE_INTO_ROOM
+        24,  # NOTIFIED_LEAVE_ROOM
+        49,  # UPDATE_CONTACT
+        60,  # NOTIFIED_JOIN_CHAT
+        61,  # NOTIFIED_LEAVE_CHAT
+        122,  # NOTIFIED_UPDATE_CHAT
+        124,  # NOTIFIED_INVITE_INTO_CHAT
+        126,  # NOTIFIED_CANCEL_CHAT_INVITATION
+        128,  # NOTIFIED_DELETE_SELF_FROM_CHAT
+        130,  # NOTIFIED_ACCEPT_CHAT_INVITATION
+        133,  # NOTIFIED_DELETE_OTHER_FROM_CHAT
+        141,  # NOTIFIED_UPDATE_PROFILE_CONTENT
+    }
+)
+
+# Raw SquareEventType values that can change Square chat membership or names.
+_SQUARE_MEMBERSHIP_EVENTS = frozenset(
+    {
+        2,  # NOTIFIED_JOIN_SQUARE_CHAT
+        3,  # NOTIFIED_INVITE_INTO_SQUARE_CHAT
+        4,  # NOTIFIED_LEAVE_SQUARE_CHAT
+        7,  # NOTIFIED_UPDATE_SQUARE_MEMBER_PROFILE
+        11,  # NOTIFIED_UPDATE_SQUARE_MEMBER
+        12,  # NOTIFIED_UPDATE_SQUARE_CHAT
+        14,  # NOTIFIED_UPDATE_SQUARE_CHAT_MEMBER
+        16,  # NOTIFIED_CREATE_SQUARE_CHAT_MEMBER
+        19,  # NOTIFIED_KICKOUT_FROM_SQUARE
+        22,  # NOTIFICATION_JOINED
+        26,  # NOTIFICATION_KICKED_OUT
+    }
+)
+
+
+def _event_type(event: dict) -> object:
+    if not isinstance(event, dict):
+        return None
+    return event.get(3) or event.get("type")
+
+
+def invalidate_members_cache() -> None:
+    """Clear cached member lists after a membership or profile change."""
+    _MEMBERS_CACHE.clear()
+
+
+def invalidate_members_on_talk_event(event: dict) -> None:
+    """Invalidate the member cache when a Talk membership event arrives."""
+    if _event_type(event) in _TALK_MEMBERSHIP_EVENTS:
+        invalidate_members_cache()
+
+
+def invalidate_members_on_square_event(event: dict) -> None:
+    """Invalidate the member cache when a Square membership event arrives."""
+    if _event_type(event) in _SQUARE_MEMBERSHIP_EVENTS:
+        invalidate_members_cache()
+
 
 def _utf16_len(value: str) -> int:
     return len(value.encode("utf-16-le")) // 2

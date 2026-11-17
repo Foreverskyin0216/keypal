@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from typing import TYPE_CHECKING
 from urllib.parse import urlencode
 
@@ -22,6 +23,10 @@ logger = logging.getLogger(__name__)
 
 TIMELINE_CHANNEL_ID = "1341209850"
 MAX_NOTE_TEXT = 2000
+# The channel token has no expiry in the response we consume, so refresh
+# conservatively before the typical one-hour server-side lifetime. A 401
+# still invalidates the cache immediately and retries once.
+CHANNEL_TOKEN_TTL_SECONDS = 55 * 60
 
 
 class TimelineService:
@@ -35,15 +40,45 @@ class TimelineService:
         self.client = client
         self._http = http_client
         self._channel_token: str | None = None
+        self._channel_token_key: tuple[str, str, str] | None = None
+        self._channel_token_issued_at: float | None = None
+
+    def _token_key(self) -> tuple[str, str, str]:
+        """Return the identity a channel token is bound to."""
+        profile = self.client.profile
+        return (
+            self.client.auth_token or "",
+            profile.mid if profile is not None else "",
+            self.client.endpoint,
+        )
+
+    def _cached_channel_token(self) -> str | None:
+        """Return a still-fresh token for the current identity, if any."""
+        if self._channel_token is None or self._channel_token_key != self._token_key():
+            return None
+        if self._channel_token_issued_at is None:
+            return None
+        if time.monotonic() - self._channel_token_issued_at >= CHANNEL_TOKEN_TTL_SECONDS:
+            return None
+        return self._channel_token
+
+    def _invalidate_channel_token(self) -> None:
+        """Drop the cached channel token so the next request reissues it."""
+        self._channel_token = None
+        self._channel_token_key = None
+        self._channel_token_issued_at = None
 
     async def _ensure_channel_token(self) -> str:
-        if self._channel_token:
-            return self._channel_token
+        cached = self._cached_channel_token()
+        if cached is not None:
+            return cached
         result = await self.client.channel.approve_channel_and_issue_channel_token(TIMELINE_CHANNEL_ID)
         token = result.get(5) or result.get("channelAccessToken")
         if not token:
             raise InternalError("TimelineError", "channelAccessToken missing from channel response")
         self._channel_token = str(token)
+        self._channel_token_key = self._token_key()
+        self._channel_token_issued_at = time.monotonic()
         return self._channel_token
 
     async def _headers(self) -> dict[str, str]:
@@ -78,6 +113,18 @@ class TimelineService:
         if home_id[0] not in {"c", "r", "s"}:
             raise InternalError("TimelineError", f"unsupported note home: {home_id[:1]!r}")
 
+    async def _send_request(
+        self,
+        method: str,
+        url: str,
+        headers: dict[str, str],
+        content: str | None,
+    ) -> httpx.Response:
+        if self._http is not None:
+            return await self._http.request(method, url, headers=headers, content=content)
+        async with httpx.AsyncClient(timeout=self.client.config.timeout / 1000) as client:
+            return await client.request(method, url, headers=headers, content=content)
+
     async def _request(
         self,
         method: str,
@@ -90,11 +137,14 @@ class TimelineService:
         headers["x-lhm"] = lhm
         content = json.dumps(body) if body is not None else None
         try:
-            if self._http is not None:
-                response = await self._http.request(method, url, headers=headers, content=content)
-            else:
-                async with httpx.AsyncClient(timeout=self.client.config.timeout / 1000) as client:
-                    response = await client.request(method, url, headers=headers, content=content)
+            response = await self._send_request(method, url, headers, content)
+            if response.status_code == 401:
+                self._invalidate_channel_token()
+                headers = await self._headers()
+                headers["x-lhm"] = lhm
+                response = await self._send_request(method, url, headers, content)
+                if response.status_code == 401:
+                    raise InternalError("TimelineError", "note request unauthorized after token refresh")
             response.raise_for_status()
             data = response.json()
         except httpx.HTTPError as e:
