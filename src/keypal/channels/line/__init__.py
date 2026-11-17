@@ -21,14 +21,13 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Per-chat OmpChatService registry
 # ---------------------------------------------------------------------------
-# Each session (Square, Talk group/room, or DM partner) gets its own pair of
-# OmpChatService instances (text + image), each backed by an independent OMP RPC
-# subprocess. This guarantees conversation-memory isolation.
+# Every chat identity (DM partner, group, room, or Square chat) gets exactly
+# one OmpChatService and one persistent OMP session directory. Text and image
+# turns share the same session so a chat keeps one continuous memory.
 # Idle services are reaped by service_reaper(); replies use per-session locks.
 # ---------------------------------------------------------------------------
 
-_registry_text: dict[str, ChatBackend] = {}
-_registry_image: dict[str, ChatBackend] = {}
+_registry: dict[str, ChatBackend] = {}
 _last_used: dict[str, float] = {}
 _reply_locks: dict[str, asyncio.Lock] = {}
 
@@ -63,42 +62,27 @@ def _line_allowed_tools() -> list[str] | None:
     return settings.line_allowed_tool_list
 
 
-def _make_text_service(chat_id: str, kind: str | None) -> ChatBackend:
+def _make_service(chat_id: str) -> ChatBackend:
     return create_chat_service(
         system_prompt=line_system_prompt(),
-        session_prefix=f"line-{chat_id[:12]}",
+        session_prefix=f"line-{chat_id}",
         allowed_tools=_line_allowed_tools(),
         enable_keypal_line_tools=True,
         enable_bashkit=settings.line_enable_bashkit,
     )
 
 
-def _make_image_service(chat_id: str, kind: str | None) -> ChatBackend:
-    return create_chat_service(
-        system_prompt=line_system_prompt(),
-        session_prefix=f"line-img-{chat_id[:12]}",
-        allowed_tools=_line_allowed_tools(),
-        enable_keypal_line_tools=True,
-        enable_bashkit=settings.line_enable_bashkit,
-    )
+def get_chat_service(chat_id: str, *, kind: str | None = None) -> ChatBackend:
+    """Return (or lazily create) the one OmpChatService for *chat_id*.
 
-
-def get_chat_service(chat_id: str, *, with_image: bool = False, kind: str | None = None) -> ChatBackend:
-    """Return (or lazily create) an OmpChatService for *chat_id*.
-
-    Each chat gets its own independent OMP subprocess so conversation
-    memory never leaks between different Squares / groups / DMs.
+    The full chat MID is part of the session prefix, so DMs, groups, rooms,
+    and Square chats can never share an OMP session by accident.
     """
     _last_used[chat_id] = time.monotonic()
-    if with_image:
-        if chat_id not in _registry_image:
-            _registry_image[chat_id] = _make_image_service(chat_id, kind)
-            logger.info("Created image OmpChatService for chat %s", chat_id[:16])
-        return _registry_image[chat_id]
-    if chat_id not in _registry_text:
-        _registry_text[chat_id] = _make_text_service(chat_id, kind)
-        logger.info("Created text OmpChatService for chat %s", chat_id[:16])
-    return _registry_text[chat_id]
+    if chat_id not in _registry:
+        _registry[chat_id] = _make_service(chat_id)
+        logger.info("Created OmpChatService for chat %s", chat_id[:16])
+    return _registry[chat_id]
 
 
 def pick_chat_service(
@@ -107,24 +91,23 @@ def pick_chat_service(
     *,
     kind: str | None = None,
 ) -> ChatBackend:
-    """Route image-bearing turns to the vision-capable service."""
-    return get_chat_service(chat_id, with_image=bool(attachments), kind=kind)
+    """Return the single per-chat service; images use the same session."""
+    return get_chat_service(chat_id, kind=kind)
 
 
 async def reset_chat_services(chat_id: str) -> None:
-    """Destroy both text and image services for *chat_id* (called by /reset)."""
-    for registry in (_registry_text, _registry_image):
-        svc = registry.pop(chat_id, None)
-        if svc is not None:
-            try:
-                await svc.shutdown()
-            except Exception:
-                logger.warning("Error shutting down OmpChatService for %s", chat_id[:16], exc_info=True)
+    """Destroy the service for *chat_id* (called by /reset)."""
+    svc = _registry.pop(chat_id, None)
+    if svc is not None:
+        try:
+            await svc.shutdown()
+        except Exception:
+            logger.warning("Error shutting down OmpChatService for %s", chat_id[:16], exc_info=True)
     _last_used.pop(chat_id, None)
     lock = _reply_locks.get(chat_id)
     if lock is not None and not lock.locked():
         _reply_locks.pop(chat_id, None)
-    logger.info("Reset chat services for %s", chat_id[:16])
+    logger.info("Reset chat service for %s", chat_id[:16])
 
 
 async def reap_idle_services(max_idle_seconds: int = SERVICE_IDLE_SECONDS) -> int:

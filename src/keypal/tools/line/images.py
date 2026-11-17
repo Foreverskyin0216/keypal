@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import logging
 
+import httpx
+
 from keypal.tools.line.common import _error, _is_square, _line_ctx, _ok, _talk_recipient
 
 logger = logging.getLogger(__name__)
@@ -43,25 +45,36 @@ async def _send_whale_image(args: dict) -> dict:
         return _error("Bound message has no client handle.")
 
     try:
-        if _is_square(event):
-            await client.base.square.send_image(
-                square_chat_mid=event.square_chat_mid,
-                data=data,
-                filename=path.name,
-            )
-            if caption:
+        for attempt in range(2):
+            try:
+                if _is_square(event):
+                    await client.base.square.send_image(
+                        square_chat_mid=event.square_chat_mid,
+                        data=data,
+                        filename=path.name,
+                    )
+                else:
+                    await client.base.obs.upload_talk_image(
+                        to=_talk_recipient(event),
+                        data=data,
+                        filename=path.name,
+                        e2ee=False,
+                    )
+                break
+            except (httpx.ReadError, httpx.ConnectError, httpx.TimeoutException) as e:
+                if attempt == 0:
+                    logger.warning("send_whale_image transient error; retrying: %s", e)
+                    await asyncio.sleep(0.5)
+                    continue
+                raise
+
+        if caption:
+            if _is_square(event):
                 await client.base.square.send_message(
                     square_chat_mid=event.square_chat_mid,
                     text=caption,
                 )
-        else:
-            await client.base.obs.upload_talk_image(
-                to=_talk_recipient(event),
-                data=data,
-                filename=path.name,
-                e2ee=False,
-            )
-            if caption:
+            else:
                 await client.base.talk.send_message(
                     to=_talk_recipient(event),
                     text=caption,

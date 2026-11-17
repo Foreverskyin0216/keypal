@@ -306,6 +306,40 @@ async def test_approval_bridge_ignores_passive_ui() -> None:
     assert not client.cancelled
 
 
+async def test_omp_sessions_are_isolated_per_chat(monkeypatch, tmp_path) -> None:
+    from keypal.services import omp_chat
+
+    dirs: list[str] = []
+
+    class FakeClient:
+        def __init__(self, **kwargs) -> None:
+            pass
+
+        async def start(self) -> None:
+            pass
+
+        async def open_session(self, session_dir: str) -> dict:
+            dirs.append(session_dir)
+            return {"resumed": False, "sessionId": "test"}
+
+    monkeypatch.setattr(omp_chat, "OmpRpcClient", FakeClient)
+    monkeypatch.setattr(omp_chat, "OMP_SESSION_ROOT", tmp_path)
+
+    group = OmpChatService(system_prompt="test", session_prefix="line-c_group")
+    square = OmpChatService(system_prompt="test", session_prefix="line-m_square")
+    await group._client_for(1)
+    await square._client_for(1)
+
+    assert dirs[0] != dirs[1]
+    assert "c_group" in dirs[0]
+    assert "m_square" in dirs[1]
+
+
+def test_build_command_keeps_session_when_persistence_enabled() -> None:
+    client = OmpRpcClient(no_session=False)
+    assert "--no-session" not in client._build_command()
+
+
 def test_build_command_uses_always_ask_and_no_session() -> None:
     client = OmpRpcClient(approval_mode="always-ask")
     cmd = client._build_command()

@@ -13,6 +13,7 @@ import base64
 import contextlib
 import json
 import logging
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -35,6 +36,8 @@ from keypal.tools.server import KEYPAL_LINE_TOOL_SPECS
 logger = logging.getLogger(__name__)
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]  # src/keypal/services/omp_chat.py -> project root
+OMP_SESSION_ROOT = Path.home() / ".keypal" / "omp_sessions"
+_SESSION_SAFE = re.compile(r"[^A-Za-z0-9_.-]+")
 KEEPALIVE_INTERVAL = 4.0
 
 # Agent tool names → omp built-in tool names. Host tools are registered
@@ -202,9 +205,25 @@ class OmpChatService:
             cwd=PROJECT_DIR,
             tools=self._allowed_tools,
             approval_mode=settings.omp_approval_mode,
+            no_session=False,
             host_tools=self._host_tools,
         )
         await client.start()
+
+        safe_prefix = _SESSION_SAFE.sub("_", self._session_prefix).strip("._-") or "chat"
+        session_dir = OMP_SESSION_ROOT / f"{safe_prefix}-{user_id}"
+        session_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            opened = await client.open_session(str(session_dir))
+            logger.info(
+                "OMP session for %s: resumed=%s session_id=%s",
+                self._session_prefix,
+                opened.get("resumed"),
+                opened.get("sessionId"),
+            )
+        except Exception:
+            logger.warning("OMP open_session failed for %s; starting fresh", self._session_prefix, exc_info=True)
+
         self._clients[user_id] = client
         logger.info("Started omp RPC client for user %d (%s)", user_id, self._session_prefix)
         return client

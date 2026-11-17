@@ -42,6 +42,7 @@ Service Layer (platform-agnostic)
 - **Multi-channel architecture**: Each messaging platform lives under `channels/<platform>/` with its own system prompt, chat service instance, and session prefix. Services are platform-agnostic.
 - **Per-channel system prompts**: Each channel defines its own persona and capabilities in `channels/<platform>/prompt.py`.
 - **Streaming responses**: omp RPC streaming + Telegram `sendMessageDraft` for real-time text streaming.
+- **Persistent per-chat sessions**: omp session files live under `~/.keypal/omp_sessions/`; each chat resumes its newest session after a service restart.
 - **omp for everything**: All messages go through omp with full Bash/file access and Keypal host tools.
 - **Immediate error recovery**: Services use `service-monitor.sh` (crash → omp auto-repair), bot uses `guardian.sh`, scheduled tasks use `watchdog.sh --fix`.
 - **Test before deploy**: System prompt requires testing prototypes and scheduled tasks before deployment.

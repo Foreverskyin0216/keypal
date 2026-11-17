@@ -329,7 +329,7 @@ Service Layer (platform-agnostic)
       Scripts & Skills (deploy, schedule, monitor, self-repair)
 ```
 
-Each messaging platform gets its own channel module with a dedicated system prompt and chat service instance. Services are platform-agnostic — adding a new channel requires no changes to the service layer.
+Each messaging platform gets its own channel module with a dedicated system prompt and chat service instance. Services are platform-agnostic — adding a new channel requires no changes to the service layer. OMP conversation sessions are stored under `~/.keypal/omp_sessions/` and resumed per chat after a restart.
 
 ## Self-Healing
 

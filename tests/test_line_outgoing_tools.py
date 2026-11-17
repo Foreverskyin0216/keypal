@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 
 from keypal.config import settings
@@ -104,6 +105,16 @@ async def test_send_whale_image_square_uploads_image():
     assert call.kwargs["filename"] == "剛吃飽.png"
     sq.send_message.assert_awaited_once()
     assert sq.send_message.await_args.kwargs["text"] == "look"
+
+
+async def test_send_whale_image_retries_transient_upload_error():
+    event = _FakeSquareEvent(square_chat_mid="m_retry")
+    event._client.base.square.send_image = AsyncMock(side_effect=[httpx.ReadError("boom"), {}])
+    with bind(_line(event)):
+        result = await _call(_send_whale_image, {"name": "剛吃飽"})
+
+    assert result.get("is_error") is None
+    assert event._client.base.square.send_image.await_count == 2
 
 
 async def test_send_whale_image_missing_name_rejected():
