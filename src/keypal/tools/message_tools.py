@@ -17,7 +17,6 @@ SEND_MESSAGE_TOOL = "send_message"
 NO_REPLY_TOOL = "no_reply"
 SEND_FILE_TOOL = "send_file"
 MAX_MESSAGE_CHARS = 4000
-MCP_TOOL_NAMES = [f"mcp__keypal_message__{name}" for name in (SEND_MESSAGE_TOOL, NO_REPLY_TOOL)]
 
 _ALLOWED_FILE_ROOTS = (
     Path.home() / "prototypes",
@@ -223,14 +222,3 @@ MESSAGE_TOOL_SPECS: tuple[MessageToolSpec, ...] = (
         handler=send_file,
     ),
 )
-
-
-def build_message_mcp_server(include_file: bool = False):
-    """Construct the in-proc SDK MCP server for immediate messaging tools."""
-    from claude_agent_sdk import create_sdk_mcp_server, tool
-
-    specs = [spec for spec in MESSAGE_TOOL_SPECS if include_file or spec.name != SEND_FILE_TOOL]
-    return create_sdk_mcp_server(
-        name="keypal_message",
-        tools=[tool(spec.name, spec.description, spec.parameters)(spec.handler) for spec in specs],
-    )

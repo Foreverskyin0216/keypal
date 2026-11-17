@@ -1,6 +1,6 @@
 """Tests for Square thread support: SquareMessage thread_mid extraction,
 SquareMessage.reply auto-routing through send_thread_message when in a
-thread, and the open_thread MCP tool.
+thread, and the open_thread host tool.
 
 These exercise pure-Python paths against fakes so we don't need real
 LINE traffic.
@@ -121,11 +121,11 @@ async def test_reply_outside_thread_uses_send_message():
     client.base.square.send_thread_message.assert_not_awaited()
 
 
-# --- open_thread MCP tool --------------------------------------------------
+# --- open_thread host tool -------------------------------------------------
 
 
 class _FakeSquareEvent:
-    """SquareMessage-shaped stub for the MCP tool."""
+    """SquareMessage-shaped stub for the host tool."""
 
     def __init__(self, *, msg_id="msg-current", chat_mid="m_chat"):
         self.id = msg_id

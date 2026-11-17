@@ -113,7 +113,7 @@ fi
 export PORT
 
 # Start the process via service-monitor (auto-repair on crash)
-MONITOR_SCRIPT="${HOME}/.claude/scripts/service-monitor.sh"
+MONITOR_SCRIPT="${HOME}/.keypal/scripts/service-monitor.sh"
 LOG_FILE="${LOG_DIR}/${NAME}.log"
 
 if [ -x "$MONITOR_SCRIPT" ]; then

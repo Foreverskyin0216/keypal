@@ -1,6 +1,6 @@
 """Chat service backed by the omp coding-agent harness.
 
-The public surface matches ``keypal.services.chat.ChatService`` so channel
+The public surface matches the shared ChatBackend protocol so channel
 handlers can switch harnesses without changes. Each user gets their own
 long-lived ``omp --mode rpc`` process, which preserves conversation state and
 keeps concurrent users isolated.
@@ -37,9 +37,8 @@ logger = logging.getLogger(__name__)
 PROJECT_DIR = Path(__file__).resolve().parents[2]  # src/keypal/services/omp_chat.py -> project root
 KEEPALIVE_INTERVAL = 4.0
 
-# Claude tool names → omp built-in tool names. Names that do not map (for
-# example keypal's in-proc MCP tools) are dropped until the tools layer is
-# ported.
+# Agent tool names → omp built-in tool names. Host tools are registered
+# separately and enabled automatically; mcp__ names are not built-ins.
 _TOOL_NAME_MAP = {
     "Read": "read",
     "Write": "write",
@@ -120,7 +119,6 @@ class OmpChatService:
         self,
         system_prompt: str,
         session_prefix: str = "default",
-        model: str = "",
         allowed_tools: list[str] | None = None,
         enable_keypal_line_tools: bool = False,
         enable_bashkit: bool = False,
@@ -128,8 +126,6 @@ class OmpChatService:
     ) -> None:
         self._system_prompt = system_prompt
         self._session_prefix = session_prefix
-        # The channel's `model` argument carries Claude model names. omp uses
-        # its own configured/default model unless OMP_MODEL is set.
         self._model = settings.omp_model
         self._allowed_tools = _normalize_tools(allowed_tools)
         self._enable_keypal_line_tools = enable_keypal_line_tools
@@ -342,7 +338,7 @@ class OmpChatService:
                     await client.send_ui_value(request_id, "Approve" if allowed else "Deny")
                     return
             # Non-dangerous write/exec prompts are auto-approved; the previous
-            # Claude harness ran with bypassPermissions.
+            # The legacy harness ran with bypassPermissions.
             await client.send_ui_value(request_id, "Approve")
             return
 

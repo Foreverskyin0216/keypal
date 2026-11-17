@@ -28,7 +28,7 @@ DESC="${4:-}"
 REGISTRY="${HOME}/schedules/registry.json"
 LOG_DIR="${HOME}/schedules/logs"
 CRON_TAG="# keypal:${NAME}"
-WATCHDOG="${HOME}/.claude/scripts/watchdog.sh"
+WATCHDOG="${HOME}/.keypal/scripts/watchdog.sh"
 
 result() {
   jq -n \

@@ -7,7 +7,7 @@
 #
 # Options:
 #   --notify     Send Telegram notification for dead services (default: on)
-#   --diagnose   Spawn Claude Code to diagnose dead services
+#   --diagnose   Spawn OMP to diagnose dead services
 #   --fix        Diagnose + attempt fix
 #   --restart    Auto-restart dead services before diagnosing
 #
@@ -74,7 +74,7 @@ while IFS=$'\t' read -r name pid dir cmd port; do
 
   # Try restart
   if [ "$RESTART" = true ] && [ -n "$dir" ] && [ -d "$dir" ]; then
-    DEPLOY_RESULT=$("${HOME}/.claude/scripts/deploy-prototype.sh" "$name" "$dir" "$port" "$cmd" 2>&1 || true)
+    DEPLOY_RESULT=$("${HOME}/.keypal/scripts/deploy-prototype.sh" "$name" "$dir" "$port" "$cmd" 2>&1 || true)
     NEW_STATUS=$(echo "$DEPLOY_RESULT" | jq -r '.status // "error"' 2>/dev/null || echo "error")
     if [ "$NEW_STATUS" = "ok" ]; then
       RESTARTED=$((RESTARTED + 1))
@@ -97,8 +97,8 @@ ${LOG_TAIL}
 \`\`\`"
   fi
 
-  # Diagnose with Claude Code
-  if [ "$DIAGNOSE" = true ] && command -v claude >/dev/null 2>&1; then
+  # Diagnose with OMP
+  if [ "$DIAGNOSE" = true ] && command -v omp >/dev/null 2>&1; then
     PROMPT="Service '${name}' (port ${port}, dir: ${dir}) is down and restart failed.
 
 Last log output:
@@ -109,10 +109,10 @@ ${LOG_TAIL}
 Please diagnose the issue."
     if [ "$FIX" = true ]; then
       PROMPT="${PROMPT}
-Then fix it and redeploy using: ~/.claude/scripts/deploy-prototype.sh ${name} ${dir} ${port}"
+Then fix it and redeploy using: ~/.keypal/scripts/deploy-prototype.sh ${name} ${dir} ${port}"
     fi
 
-    DIAGNOSIS=$(claude --print --model sonnet --permission-mode bypassPermissions "$PROMPT" 2>/dev/null || echo "Diagnosis unavailable")
+    DIAGNOSIS=$(omp -p --no-session --approval-mode yolo "$PROMPT" 2>/dev/null || echo "Diagnosis unavailable")
     if [ "$NOTIFY" = true ] && [ -n "$DIAGNOSIS" ]; then
       send_telegram "🔍 *Diagnosis: ${name}*
 

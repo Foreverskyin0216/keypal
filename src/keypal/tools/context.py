@@ -1,7 +1,7 @@
 """Channel context propagation for tool dispatch.
 
 When a message arrives on Telegram or LINE, the handler binds a ChannelContext
-into a ContextVar before invoking ChatService. Tool implementations later read
+into a ContextVar before invoking OmpChatService. Tool implementations later read
 it to discover which channel/chat they should send to. asyncio.Task copies the
 context on creation, so concurrent users on different channels don't see each
 other's bindings.

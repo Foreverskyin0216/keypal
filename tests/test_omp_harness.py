@@ -111,7 +111,7 @@ async def test_reset_session_stops_client() -> None:
     assert 1 not in service._clients
 
 
-def test_normalize_tools_maps_claude_names_and_drops_mcp() -> None:
+def test_normalize_tools_maps_agent_names_and_drops_mcp() -> None:
     assert _normalize_tools(None) is None
     assert _normalize_tools(["Read", "WebFetch", "mcp__keypal_line__react_to_message", "Bash"]) == [
         "read",

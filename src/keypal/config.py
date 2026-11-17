@@ -5,15 +5,10 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
     tg_bot_token: str
-    claude_model: str = "sonnet"  # Default model for all channels
-    tg_claude_model: str = ""  # Override model for Telegram (empty = use default)
-    harness: str = "claude"  # Agent runtime: "claude" (Claude Agent SDK) or "omp"
     omp_bin: str = "omp"  # omp executable
     omp_model: str = ""  # Empty = omp's configured/default model
     omp_thinking: str = ""  # off/minimal/low/medium/high/xhigh/max (empty = omp default)
     omp_approval_mode: str = "always-ask"  # omp tools.approvalMode override
-    line_claude_model: str = ""  # Model for LINE text turns (empty = sonnet, the per-channel default)
-    line_image_claude_model: str = ""  # Model for LINE turns with image attachments (empty = sonnet)
     allowed_tg_users: str = ""  # Comma-separated Telegram user IDs, empty = allow all
     enable_git: bool = False  # Enable /git command and auto-commit
     log_level: str = "INFO"
@@ -77,21 +72,8 @@ class Settings(BaseSettings):
     # Comma-separated tool names the LINE channel is permitted to use.
     # Default locks the channel to web search / fetch only — group members are
     # not the bot owner, so granting Bash/Read/Write etc. would expose the host.
-    # Set to empty string to disable the allowlist (full SDK default toolset).
-    line_allowed_tools: str = (
-        "WebSearch,WebFetch,"
-        "mcp__keypal_line__react_to_message,"
-        "mcp__keypal_line__send_whale_image,"
-        "mcp__keypal_line__create_note,"
-        "mcp__keypal_line__list_notes,"
-        "mcp__keypal_line__read_note,"
-        "mcp__keypal_line__react_note,"
-        "mcp__keypal_line__delete_note,"
-        "mcp__keypal_line__list_chat_members,"
-        "mcp__keypal_line__update_chat_profile,"
-        "mcp__keypal_line__update_emotion,"
-        "mcp__keypal_line__open_thread"
-    )
+    # Set to empty string to disable the allowlist (full OMP toolset).
+    line_allowed_tools: str = "WebSearch,WebFetch"
 
     @property
     def allowed_tg_user_ids(self) -> set[int]:

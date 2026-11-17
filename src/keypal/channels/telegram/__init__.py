@@ -1,4 +1,4 @@
-from keypal.channels.telegram.prompt import GIT_PROMPT_ADDON, TELEGRAM_SYSTEM_PROMPT, load_output_style
+from keypal.channels.telegram.prompt import GIT_PROMPT_ADDON, TELEGRAM_SYSTEM_PROMPT
 from keypal.config import settings
 from keypal.services.factory import create_chat_service
 from keypal.tools.message_tools import SEND_FILE_PROMPT_ADDON, SEND_MESSAGE_PROMPT_ADDON
@@ -11,14 +11,9 @@ _prompt += SCHEDULE_PROMPT_ADDON
 _prompt += SEND_MESSAGE_PROMPT_ADDON
 _prompt += SEND_FILE_PROMPT_ADDON
 
-_style = load_output_style()
-if _style:
-    _prompt += "\n\n## Output Style\n" + _style
-
 chat_service = create_chat_service(
     system_prompt=_prompt,
     session_prefix="tg",
-    model=settings.tg_claude_model,
     enable_file_send=True,
 )
 

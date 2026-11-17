@@ -35,7 +35,6 @@ def test_default_values(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TG_BOT_TOKEN", "test-token")
     # Remove .env file influence
     monkeypatch.delenv("ALLOWED_TG_USERS", raising=False)
-    monkeypatch.delenv("CLAUDE_MODEL", raising=False)
     monkeypatch.delenv("ENABLE_GIT", raising=False)
     monkeypatch.delenv("LOG_LEVEL", raising=False)
 
@@ -43,6 +42,5 @@ def test_default_values(monkeypatch: pytest.MonkeyPatch) -> None:
 
     s = Settings(_env_file=None)  # type: ignore[call-arg]
     assert s.tg_bot_token == "test-token"
-    assert s.claude_model == "sonnet"
     assert s.enable_git is False
     assert s.log_level == "INFO"

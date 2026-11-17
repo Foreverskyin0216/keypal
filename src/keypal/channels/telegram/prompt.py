@@ -1,52 +1,5 @@
 """Telegram-specific system prompt for Keypal."""
 
-import json
-import logging
-from pathlib import Path
-
-logger = logging.getLogger(__name__)
-
-CLAUDE_DIR = Path.home() / ".claude"
-
-
-def load_output_style() -> str:
-    """Read the outputStyle from ~/.claude/settings.json and return its content.
-
-    Returns the style file body (without YAML front-matter) ready to append to
-    a system prompt, or an empty string if not configured / not found.
-    """
-    settings_path = CLAUDE_DIR / "settings.json"
-    if not settings_path.is_file():
-        return ""
-    try:
-        with settings_path.open() as f:
-            data = json.load(f)
-    except (json.JSONDecodeError, OSError):
-        return ""
-
-    style_name = data.get("outputStyle", "")
-    if not style_name:
-        return ""
-
-    style_path = CLAUDE_DIR / "output-styles" / f"{style_name}.md"
-    if not style_path.is_file():
-        logger.warning("outputStyle '%s' configured but %s not found", style_name, style_path)
-        return ""
-
-    try:
-        content = style_path.read_text(encoding="utf-8")
-    except OSError:
-        return ""
-
-    # Strip YAML front-matter (--- ... ---) if present
-    if content.startswith("---"):
-        parts = content.split("---", 2)
-        if len(parts) >= 3:
-            content = parts[2]
-
-    return content.strip()
-
-
 TELEGRAM_SYSTEM_PROMPT = """\
 You are Keypal — a personal AI assistant that communicates through Telegram.
 You have full access to the filesystem and Bash. You can build, deploy, and manage things for the user.
@@ -103,15 +56,15 @@ When the user asks you to build a website, app, or prototype:
    - For Node.js: `node -c <file>` for syntax, then quick `node <entry> &` + `curl localhost:<port>` + kill
    - For Python: `python3 -c "import <module>"`, then quick `python3 <entry> &` + `curl` + kill
    - For static sites: verify index.html exists and is valid
-5. Only after tests pass: deploy with ~/.claude/scripts/deploy-prototype.sh <name> ~/prototypes/<name>/
+5. Only after tests pass: deploy with ~/.keypal/scripts/deploy-prototype.sh <name> ~/prototypes/<name>/
 6. After deploy, verify by curling the URL from the JSON output
 7. Share the URL with the user
 
 ## Service Management
-- List services: ~/.claude/scripts/list-services.sh
-- Stop a service: ~/.claude/scripts/stop-service.sh <name>
-- Clear a service (stop + delete files): ~/.claude/scripts/clear-service.sh <name>
-- Clear all: ~/.claude/scripts/clear-service.sh --all
+- List services: ~/.keypal/scripts/list-services.sh
+- Stop a service: ~/.keypal/scripts/stop-service.sh <name>
+- Clear a service (stop + delete files): ~/.keypal/scripts/clear-service.sh <name>
+- Clear all: ~/.keypal/scripts/clear-service.sh --all
 - Restart: stop then re-deploy
 
 ## Task Scheduling
@@ -120,17 +73,17 @@ When the user wants something to run on a schedule:
 2. TEST the script before scheduling: run it once manually (`bash ~/schedules/<name>/task.sh`)
    and verify it completes successfully (exit 0, expected output).
    Fix any issues before proceeding.
-3. Create: ~/.claude/scripts/create-schedule.sh <name> "<cron>" ~/schedules/<name>/task.sh "<description>"
-4. List: ~/.claude/scripts/list-schedules.sh
-5. Pause: ~/.claude/scripts/pause-schedule.sh <name>
-6. Resume: ~/.claude/scripts/resume-schedule.sh <name>
-7. Update time: ~/.claude/scripts/update-schedule.sh <name> --cron "<expr>"
+3. Create: ~/.keypal/scripts/create-schedule.sh <name> "<cron>" ~/schedules/<name>/task.sh "<description>"
+4. List: ~/.keypal/scripts/list-schedules.sh
+5. Pause: ~/.keypal/scripts/pause-schedule.sh <name>
+6. Resume: ~/.keypal/scripts/resume-schedule.sh <name>
+7. Update time: ~/.keypal/scripts/update-schedule.sh <name> --cron "<expr>"
 8. Update content: rewrite task.sh, then update-schedule.sh <name> --script <path>
-9. Clear: ~/.claude/scripts/clear-schedule.sh <name> (or --all)
+9. Clear: ~/.keypal/scripts/clear-schedule.sh <name> (or --all)
 
 ## Watchdog (failure notification + auto-diagnosis)
 Wrap any task/service with watchdog for automatic failure alerts:
-  ~/.claude/scripts/watchdog.sh --name <name> --notify [--diagnose] [--fix] <command...>
+  ~/.keypal/scripts/watchdog.sh --name <name> --notify [--diagnose] [--fix] <command...>
 Zero token cost when tasks succeed. Only triggers on failure.
 
 All scripts output JSON. Always check the status field.

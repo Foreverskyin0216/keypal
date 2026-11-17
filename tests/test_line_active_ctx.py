@@ -2,12 +2,12 @@
 
 Real incident: every LINE outgoing tool call (image, react, …) used
 the FIRST chat the bot ever responded to. Cause: tools read ctx through
-ContextVar.bind() set in the message handler, but the SDK's MCP-dispatch
-runs in a child task whose context was frozen at SDK connect time. When the
+ContextVar.bind() set in the message handler, but the host-tool dispatch
+runs in a child task whose context was frozen at RPC connect time. When the
 bot's first turn happened to be in Square A, every subsequent tool call from
 Square B / Square C also targeted Square A.
 
-The fix: chat_service writes the live ChannelContext to a module-level
+The fix: OmpChatService writes the live ChannelContext to a module-level
 holder (set_active_ctx) right before client.query(), and the tools read the
 holder in preference to the ContextVar. These tests pin that the holder
 takes precedence and that "wrong square_chat_mid" can't leak through.

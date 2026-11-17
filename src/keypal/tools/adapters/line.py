@@ -49,7 +49,7 @@ class LineAdapter:
         # `reply_to` is accepted for Protocol uniformity but LINE's reply uses
         # the message's own id for related_message_id; we don't currently quote
         # arbitrary other messages here. Phase 1 keeps it simple — Phase 2/3
-        # can add quote support if Claude's prompts ask for it.
+        # can add quote support if the agent's prompts ask for it.
         from keypal.channels.line.mentions import build_mention_metadata
         from keypal.tools.context import line_metadata
 

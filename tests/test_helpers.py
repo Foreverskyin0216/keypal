@@ -1,6 +1,7 @@
 """Tests for utility/helper functions across the codebase."""
 
-from keypal.services.chat import UsageStats, _tool_status
+from keypal.services.base import UsageStats
+from keypal.services.status import tool_status as _tool_status
 
 
 def test_tool_status_no_input() -> None:

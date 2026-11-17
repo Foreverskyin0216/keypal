@@ -1,4 +1,4 @@
-"""In-proc MCP server exposing keypal-specific LINE tools."""
+"""Keypal-specific LINE tool specifications."""
 
 from __future__ import annotations
 
@@ -7,19 +7,13 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
-from keypal.tools.bashkit_tool import (
-    BASHKIT_TOOL_DESCRIPTION,
-    BASHKIT_TOOL_NAME,
-    BASHKIT_TOOL_PARAMS,
-    run_bashkit,
-)
 from keypal.tools.line.common import (
     _error,
     _is_square,
     _line_ctx,
     _ok,
     active_ctx,  # noqa: F401 - re-exported for tools/context.py and tests
-    set_active_ctx,  # noqa: F401 - re-exported for ChatService and tests
+    set_active_ctx,  # noqa: F401 - re-exported for OmpChatService and tests
 )
 from keypal.tools.line.images import _send_whale_image
 from keypal.tools.line.members import _list_chat_members
@@ -248,26 +242,3 @@ KEYPAL_LINE_TOOL_SPECS: tuple[LineToolSpec, ...] = (
         required=("text",),
     ),
 )
-
-
-def build_keypal_mcp_server(include_bashkit: bool = False):
-    """Construct the in-proc SDK MCP server config for keypal-line tools."""
-    from claude_agent_sdk import create_sdk_mcp_server, tool
-
-    tools = [tool(spec.name, spec.description, spec.parameters)(spec.handler) for spec in KEYPAL_LINE_TOOL_SPECS]
-    if include_bashkit:
-        tools.append(tool(BASHKIT_TOOL_NAME, BASHKIT_TOOL_DESCRIPTION, BASHKIT_TOOL_PARAMS)(run_bashkit))
-    return create_sdk_mcp_server(name="keypal_line", tools=tools)
-
-
-REACT_TOOL_NAME = "mcp__keypal_line__react_to_message"
-SEND_WHALE_IMAGE_TOOL_NAME = "mcp__keypal_line__send_whale_image"
-CREATE_NOTE_TOOL_NAME = "mcp__keypal_line__create_note"
-LIST_NOTES_TOOL_NAME = "mcp__keypal_line__list_notes"
-READ_NOTE_TOOL_NAME = "mcp__keypal_line__read_note"
-REACT_NOTE_TOOL_NAME = "mcp__keypal_line__react_note"
-DELETE_NOTE_TOOL_NAME = "mcp__keypal_line__delete_note"
-LIST_CHAT_MEMBERS_TOOL_NAME = "mcp__keypal_line__list_chat_members"
-UPDATE_CHAT_PROFILE_TOOL_NAME = "mcp__keypal_line__update_chat_profile"
-UPDATE_EMOTION_TOOL_NAME = "mcp__keypal_line__update_emotion"
-OPEN_THREAD_TOOL_NAME = "mcp__keypal_line__open_thread"

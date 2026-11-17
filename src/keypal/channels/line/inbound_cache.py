@@ -2,7 +2,7 @@
 
 Used by the trigger pipeline to resolve `relatedMessageId` on a reply: when
 someone @-mentions the bot in a reply, the bot needs to know what was being
-quoted (text? image? from whom?) to build a useful prompt for Claude.
+quoted (text? image? from whom?) to build a useful prompt for the agent.
 
 The cache stores message *metadata* only — never the bytes. Image / video
 bytes are downloaded on demand via `client.base.obs.download_message_data()`
@@ -40,7 +40,7 @@ class InboundRecord:
     content_metadata: dict
     is_square: bool  # routes downloads to "g2" vs "talk" obs paths
     received_at: float  # epoch seconds
-    sender_display_name: str = ""  # Square notification carries this; helps Claude tell people apart
+    sender_display_name: str = ""  # Square notification carries this; helps the agent tell people apart
 
 
 def record_inbound(chat_id: str, record: InboundRecord) -> None:
@@ -69,9 +69,9 @@ def lookup(chat_id: str, message_id: str) -> InboundRecord | None:
 def recent_for_chat(chat_id: str, limit: int = 20) -> list[InboundRecord]:
     """Return up to `limit` most-recent fresh records (oldest first, newest last).
 
-    Used to inject untriggered chat history into Claude's prompt so it has
+    Used to inject untriggered chat history into the agent's prompt so it has
     context on what people said before @-mentioning the bot — and so it can
-    reference specific messages by id when reacting. Without this, Claude
+    reference specific messages by id when reacting. Without this, the agent
     only sees its own triggering message and any explicit quote.
     """
     if not chat_id or limit <= 0:
@@ -97,7 +97,7 @@ def format_recent_prefix(
     """Render recent chat history as a prompt prefix block.
 
     Output lines look like ``- id=<msg_id> from=<sender> text=<snippet>`` so
-    Claude can reference any specific message by id (e.g. when calling
+    The agent can reference any specific message by id (e.g. when calling
     react_to_message). Excludes the triggering message itself to avoid
     duplicating it with the actual prompt body. Returns "" when there's no
     useful history to show.
@@ -107,7 +107,7 @@ def format_recent_prefix(
     for r in rows:
         if exclude_message_id and r.message_id == exclude_message_id:
             continue
-        # Prefer display name when available so Claude can tell people apart;
+        # Prefer display name when available so the agent can tell people apart;
         # fall back to mid (which is opaque but unique).
         sender = (r.sender_display_name or "").strip() or r.sender_mid
         if r.content_type == 0:

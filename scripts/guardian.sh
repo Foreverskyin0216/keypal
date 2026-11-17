@@ -118,10 +118,10 @@ Exit code: \`${EXIT_CODE}\`
 Restart: #${RESTART_COUNT}
 Spawning auto-repair..."
 
-  # Spawn Claude Code to diagnose and fix immediately
-  if command -v claude >/dev/null 2>&1; then
-    log "Running Claude Code auto-repair..."
-    DIAGNOSIS=$(cd "$PROJECT_DIR" && claude --print --model sonnet --permission-mode bypassPermissions "The Keypal bot just crashed (exit code ${EXIT_CODE}).
+  # Spawn OMP to diagnose and fix immediately
+  if command -v omp >/dev/null 2>&1; then
+    log "Running OMP auto-repair..."
+    DIAGNOSIS=$(cd "$PROJECT_DIR" && omp -p --no-session --approval-mode yolo "The Keypal bot just crashed (exit code ${EXIT_CODE}).
 
 Last 30 lines of log:
 \`\`\`

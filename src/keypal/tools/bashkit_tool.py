@@ -25,7 +25,7 @@ BASHKIT_TOOL_DESCRIPTION = (
     "calculations, text processing, and small data transformations only. "
     "Never claim it changed real files or ran real services."
 )
-# Claude's MCP tool decorator uses a simple name→type map.
+# Host tool decorators use a simple name→type map.
 BASHKIT_TOOL_PARAMS = {"commands": str}
 # omp host tools take full JSON Schema.
 BASHKIT_TOOL_JSON_SCHEMA = {

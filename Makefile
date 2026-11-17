@@ -9,7 +9,7 @@ help:
 	@echo "Usage: make <command>"
 	@echo ""
 	@echo "Setup:"
-	@echo "  setup        Install deps, Claude Code CLI, and run pre-flight checks"
+	@echo "  setup        Install deps and run pre-flight checks"
 	@echo ""
 	@echo "Run:"
 	@echo "  run          Start bot (foreground)"
@@ -25,7 +25,7 @@ help:
 	@echo "  test         Run tests"
 	@echo "  lint         Run linter"
 
-## setup: Install dependencies, Claude Code CLI, and run pre-flight checks
+## setup: Install dependencies and run pre-flight checks
 setup:
 	@# `--extra line` keeps the LINE channel deps (pycryptodome/pynacl/httpx)
 	@# resident even when ENABLE_LINE=false; without it, every setup run wipes
@@ -33,7 +33,7 @@ setup:
 	@# 'Crypto'". Cost is ~3MB of unused packages when LINE is off — negligible.
 	uv sync --extra line
 	uv run pre-commit install
-	@command -v claude >/dev/null 2>&1 || curl -fsSL https://claude.ai/install.sh | bash
+	@command -v omp >/dev/null 2>&1 || { echo '{"status":"error","errors":["omp CLI not found"]}'; exit 1; }
 	@mkdir -p $(LOG_DIR) $(PID_DIR)
 	@if [ -f "$(INIT_SCRIPT)" ]; then \
 		$(INIT_SCRIPT); \
@@ -51,7 +51,7 @@ bg-run: setup
 	@if [ -f "$(PID_DIR)/guardian.pid" ] && kill -0 $$(cat "$(PID_DIR)/guardian.pid") 2>/dev/null; then \
 		echo "Already running (PID $$(cat $(PID_DIR)/guardian.pid))"; \
 	else \
-		nohup $(HOME)/.claude/scripts/guardian.sh --channel all > $(LOG_DIR)/guardian.log 2>&1 & echo $$! > $(PID_DIR)/guardian.pid; \
+		nohup $(HOME)/.keypal/scripts/guardian.sh --channel all > $(LOG_DIR)/guardian.log 2>&1 & echo $$! > $(PID_DIR)/guardian.pid; \
 		echo "Started with guardian (PID $$(cat $(PID_DIR)/guardian.pid), log: $(LOG_DIR)/guardian.log)"; \
 	fi
 
@@ -83,7 +83,7 @@ status:
 
 ## healthcheck: Run service healthcheck now
 healthcheck:
-	$(HOME)/.claude/scripts/healthcheck.sh --restart --notify
+	$(HOME)/.keypal/scripts/healthcheck.sh --restart --notify
 
 ## test: Run tests
 test:
@@ -95,6 +95,6 @@ lint:
 
 ## clean: Stop all prototype services and clear schedules
 clean:
-	@$(HOME)/.claude/scripts/clear-service.sh --all 2>/dev/null || true
-	@$(HOME)/.claude/scripts/clear-schedule.sh --all 2>/dev/null || true
+	@$(HOME)/.keypal/scripts/clear-service.sh --all 2>/dev/null || true
+	@$(HOME)/.keypal/scripts/clear-schedule.sh --all 2>/dev/null || true
 	@echo "Cleaned all services and schedules"

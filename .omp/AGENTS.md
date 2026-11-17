@@ -9,7 +9,7 @@ Keypal is an AI chatbot that communicates through Telegram, providing warm, thou
 - **Language**: Python 3.12+
 - **Package Manager**: [uv](https://docs.astral.sh/uv/)
 - **Telegram Integration**: [python-telegram-bot](https://github.com/python-telegram-bot/python-telegram-bot) (v22+, async, streaming via sendMessageDraft)
-- **AI Backend**: [Claude Agent SDK](https://platform.claude.com/docs/en/agent-sdk/overview) — all messages routed through Claude with streaming, tool use, and plugins
+- **AI Backend**: [omp](https://github.com/can1357/oh-my-pi) (RPC mode) — all messages routed through omp with streaming, tool use, and host tools; DeepSeek is the supported model family
 - **Deployment**: Oracle Cloud Compute (VM, polling mode)
 
 ## Architecture
@@ -24,14 +24,14 @@ Auth Check (user whitelist via ALLOWED_USERS)
     │
     ▼
 Channel-specific handlers (channels/<platform>/)
-    ├── Commands      /start, /help, /services, /schedules, /plugins, /usage, /reset
+    ├── Commands      /start, /help, /services, /schedules, /usage, /reset
     ├── Callbacks     Inline keyboard button actions
     └── Messages      Text, photos, documents
     │
     ▼
 Service Layer (platform-agnostic)
     ├── MessageQueue       Per-user async queue (ordering + concurrency limit)
-    └── ChatService        Claude Agent SDK (streaming, tool use, plugins, sessions)
+    └── OmpChatService     omp RPC (streaming, host tools, sessions)
         ├── on_draft       Streaming text → sendMessageDraft
         ├── on_status      Tool status → separate messages
         └── on_file        File output → send_photo / send_document
@@ -41,9 +41,9 @@ Service Layer (platform-agnostic)
 
 - **Multi-channel architecture**: Each messaging platform lives under `channels/<platform>/` with its own system prompt, chat service instance, and session prefix. Services are platform-agnostic.
 - **Per-channel system prompts**: Each channel defines its own persona and capabilities in `channels/<platform>/prompt.py`.
-- **Streaming responses**: Claude Agent SDK with `include_partial_messages=True` + Telegram `sendMessageDraft` for real-time text streaming.
-- **Claude Agent SDK for everything**: All messages go through Claude with full Bash/file access. Plugins (plugin-manager) loaded via SDK.
-- **Immediate error recovery**: Services use `service-monitor.sh` (crash → Claude Code auto-repair), bot uses `guardian.sh`, scheduled tasks use `watchdog.sh --fix`.
+- **Streaming responses**: omp RPC streaming + Telegram `sendMessageDraft` for real-time text streaming.
+- **omp for everything**: All messages go through omp with full Bash/file access and Keypal host tools.
+- **Immediate error recovery**: Services use `service-monitor.sh` (crash → omp auto-repair), bot uses `guardian.sh`, scheduled tasks use `watchdog.sh --fix`.
 - **Test before deploy**: System prompt requires testing prototypes and scheduled tasks before deployment.
 
 ## Project Structure
@@ -53,7 +53,7 @@ keypal/
 ├── Makefile                                 # setup, run, bg-run, stop, status, etc.
 ├── pyproject.toml
 ├── uv.lock
-├── CLAUDE.md
+├── .omp/AGENTS.md
 ├── .env.example
 ├── src/
 │   └── keypal/
@@ -71,34 +71,26 @@ keypal/
 │       │           ├── commands.py          # /start /help /reset /usage
 │       │           ├── services.py          # /services + inline keyboard
 │       │           ├── schedules.py         # /schedules + inline keyboard
-│       │           ├── plugins.py           # /plugins + inline keyboard + pagination
 │       │           └── messages.py          # Text, photo, document handlers + streaming
 │       └── services/
 │           ├── queue.py                     # Per-user async message queue
-│           └── chat.py                      # ChatService (Agent SDK, streaming, usage tracking)
+│           ├── omp_chat.py                  # OmpChatService (RPC, streaming, host tools)
+│           └── omp_rpc.py                   # omp RPC subprocess protocol
 ├── tests/
 │
-├── ~/.claude/scripts/                       # Operational scripts (JSON output)
+├── ~/.keypal/scripts/                       # Operational scripts (JSON output)
 │   ├── init.sh                              # Pre-flight checks + auto-fix
 │   ├── cleanup.sh                           # Log rotation + upload cleanup (daily cron)
 │   ├── healthcheck.sh                       # Service health check (manual)
 │   ├── guardian.sh                          # Bot process guardian (auto-restart + auto-repair)
-│   ├── service-monitor.sh                   # Service process monitor (crash → Claude Code fix)
+│   ├── service-monitor.sh                   # Service process monitor (crash → omp fix)
 │   ├── watchdog.sh                          # Task wrapper (failure → notify + diagnose + fix)
 │   ├── deploy-prototype.sh                  # Deploy prototype via service-monitor
 │   ├── stop-service.sh / clear-service.sh   # Service lifecycle
 │   ├── list-services.sh                     # List running services
 │   ├── create-schedule.sh                   # Create cron schedule
 │   ├── pause/resume/update/clear-schedule.sh
-│   ├── list-schedules.sh                    # List scheduled tasks
-│   ├── install-plugin.sh / uninstall-plugin.sh
-│   └── list-plugins.sh                      # Browse marketplace plugins
-│
-└── ~/.claude/plugins/local/plugin-manager/  # Custom plugin (loaded by Agent SDK)
-    └── skills/
-        ├── manage-plugins/SKILL.md          # Plugin discovery + install
-        ├── prototype-deployer/SKILL.md      # Build + deploy + manage prototypes
-        └── task-scheduler/SKILL.md          # Schedule + manage cron tasks
+│   └── list-schedules.sh                    # List scheduled tasks
 ```
 
 ## Development
@@ -112,7 +104,7 @@ keypal/
 ### Setup
 
 ```bash
-make setup          # Installs deps, Claude Code CLI, runs pre-flight checks
+make setup          # Installs deps and runs pre-flight checks
 cp .env.example .env  # Fill in tokens
 ```
 
@@ -143,11 +135,8 @@ make lint
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `TG_BOT_TOKEN` | Yes | — | Telegram bot token |
-| `CLAUDE_MODEL` | No | `sonnet` | Default Claude model |
-| `TG_CLAUDE_MODEL` | No | — | Telegram model override (empty = `CLAUDE_MODEL`) |
-| `HARNESS` | No | `claude` | Agent runtime: `claude` (Claude Agent SDK) or `omp` (oh-my-pi RPC mode) |
 | `OMP_BIN` | No | `omp` | omp executable |
-| `OMP_MODEL` | No | — | omp model (empty = omp's configured default) |
+| `OMP_MODEL` | No | — | omp model (empty = omp's configured default; set the DeepSeek selector here) |
 | `OMP_THINKING` | No | — | omp thinking level (`off`/`minimal`/`low`/`medium`/`high`/`xhigh`/`max`) |
 | `OMP_APPROVAL_MODE` | No | `always-ask` | omp tool approval mode override |
 | `ALLOWED_TG_USERS` | No | — | Comma-separated Telegram user IDs (empty = allow all). First ID used for notifications. |
@@ -198,9 +187,7 @@ make lint
 | `LINE_ENABLE_BASHKIT` | No | `false` | Enable the sandboxed bashkit tool for LINE |
 | `LINE_BASHKIT_DMS_ONLY` | No | `true` | Refuse bashkit in groups/rooms/Squares |
 | `LINE_BASHKIT_RATE_LIMIT` | No | `10` | Max bashkit calls per user per minute |
-| `LINE_CLAUDE_MODEL` | No | — | LINE text model override (empty = `sonnet`) |
-| `LINE_IMAGE_CLAUDE_MODEL` | No | — | LINE image-turn model override (empty = `sonnet`) |
-| `LINE_ALLOWED_TOOLS` | No | safe tools + LINE tools | Comma-separated tool allowlist for LINE. Default locks the channel to safe web tools plus LINE MCP tools (no Bash/Read/Write) since LINE groups expose the bot to non-owner users. Set to empty string to lift the restriction. |
+| `LINE_ALLOWED_TOOLS` | No | `WebSearch,WebFetch` | Comma-separated built-in tool allowlist for LINE. Default locks the channel to web search / fetch only (no Bash/Read/Write) since LINE groups expose the bot to non-owner users. Set to empty string to lift the restriction. LINE host tools are registered separately. |
 
 ## Conventions
 

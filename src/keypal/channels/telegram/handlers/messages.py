@@ -96,7 +96,7 @@ async def _chat_handler(
     on_keepalive: KeepAliveCallback | None = None,
     attachments: list[tuple[bytes, str]] | None = None,
 ) -> str:
-    """Queue-compatible handler that forwards to ChatService."""
+    """Queue-compatible handler that forwards to OmpChatService."""
     from keypal.tools.context import ChannelContext
     from keypal.tools.server import set_active_ctx
 
@@ -192,7 +192,7 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
 
 async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Handle photo uploads — download and tell Claude about it."""
+    """Handle photo uploads — download and tell the agent about it."""
     if not update.message or not update.effective_user:
         return
 
@@ -251,7 +251,7 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
 
 async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Handle file uploads — download and tell Claude about it."""
+    """Handle file uploads — download and tell the agent about it."""
     if not update.message or not update.message.document or not update.effective_user:
         return
 

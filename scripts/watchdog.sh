@@ -9,9 +9,9 @@
 #   --name <name>         Task/service name for notifications
 #   --notify              Send Telegram notification on failure (default: on)
 #   --no-notify           Disable Telegram notification
-#   --diagnose            Spawn Claude Code to diagnose on failure
-#   --no-diagnose         Skip Claude Code diagnosis (default)
-#   --fix                 Spawn Claude Code to diagnose AND attempt fix
+#   --diagnose            Spawn OMP to diagnose on failure
+#   --no-diagnose         Skip OMP diagnosis (default)
+#   --fix                 Spawn OMP to diagnose AND attempt fix
 #   --chat-id <id>        Telegram chat ID to notify (default: from KEYPAL_CHAT_ID env)
 #   --max-log <n>         Max lines of output to include (default: 50)
 #
@@ -30,7 +30,7 @@
 #   3. If exit code != 0:
 #      a. Captures stderr/stdout
 #      b. Sends Telegram notification (if --notify)
-#      c. Runs Claude Code one-shot diagnosis (if --diagnose or --fix)
+#      c. Runs OMP one-shot diagnosis (if --diagnose or --fix)
 #      d. Sends diagnosis result to Telegram
 #
 # Token cost: ZERO when tasks succeed. Only consumes tokens on failure + --diagnose/--fix.
@@ -121,10 +121,10 @@ MSG
 fi
 
 # ---------------------------------------------------------------------------
-# Auto-diagnose with Claude Code (one-shot, only on failure)
+# Auto-diagnose with OMP (one-shot, only on failure)
 # ---------------------------------------------------------------------------
 
-if [ "$DIAGNOSE" = true ] && command -v claude >/dev/null 2>&1; then
+if [ "$DIAGNOSE" = true ] && command -v omp >/dev/null 2>&1; then
   DIAGNOSE_PROMPT="A scheduled task '${NAME}' just failed with exit code ${EXIT_CODE}.
 
 Here is the output:
@@ -142,7 +142,7 @@ Please:
   fi
 
   # One-shot query — no session, no ongoing cost
-  DIAGNOSIS=$(claude --print --model sonnet --permission-mode bypassPermissions "$DIAGNOSE_PROMPT" 2>/dev/null || echo "Claude Code diagnosis unavailable")
+  DIAGNOSIS=$(omp -p --no-session --approval-mode yolo "$DIAGNOSE_PROMPT" 2>/dev/null || echo "OMP diagnosis unavailable")
 
   if [ "$NOTIFY" = true ] && [ -n "$DIAGNOSIS" ]; then
     DIAG_MSG=$(cat <<MSG

@@ -1,4 +1,4 @@
-"""Tests for the react_to_message MCP tool."""
+"""Tests for the react_to_message host tool."""
 
 from __future__ import annotations
 

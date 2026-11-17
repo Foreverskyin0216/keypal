@@ -20,7 +20,7 @@ SCRIPTS = {
 def _run_script(name: str, *args: str) -> dict:
     from pathlib import Path
 
-    script = Path.home() / ".claude" / "scripts" / name
+    script = Path.home() / ".keypal" / "scripts" / name
     result = subprocess.run([str(script), *args], capture_output=True, text=True)
     try:
         return json.loads(result.stdout)

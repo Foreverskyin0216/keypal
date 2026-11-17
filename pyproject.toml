@@ -10,7 +10,6 @@ requires-python = ">=3.12"
 dependencies = [
     "python-telegram-bot>=22,<23",
     "pydantic-settings>=2.0",
-    "claude-agent-sdk>=0.1.50",
 ]
 
 [project.optional-dependencies]

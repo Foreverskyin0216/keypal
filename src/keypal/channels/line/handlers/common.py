@@ -48,7 +48,7 @@ def authorized(from_mid: str, *, label: str = "user") -> bool:
 
 
 def mid_to_user_id(mid: str) -> int:
-    """Convert a chat MID to a stable int for ChatService session routing."""
+    """Convert a chat MID to a stable int for OmpChatService session routing."""
     return abs(hash(mid)) % (10**15)
 
 

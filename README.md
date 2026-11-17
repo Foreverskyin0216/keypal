@@ -2,14 +2,14 @@
 
 A confidant who knows you deeply and helps you unconditionally — always.
 
-Keypal is a personal AI assistant that lives in your favorite messaging app. Powered by Claude via the Agent SDK, it can hold conversations, build and deploy web apps, schedule tasks, manage plugins and MCP integrations, and fix its own errors — all from a chat interface.
+Keypal is a personal AI assistant that lives in your favorite messaging app. Powered by [omp](https://github.com/can1357/oh-my-pi) with DeepSeek, it can hold conversations, build and deploy web apps, schedule tasks, manage host tools, and fix its own errors — all from a chat interface.
 
 ## Features
 
 - **Chat** — Warm, context-aware conversations with streaming responses
 - **Build & Deploy** — Describe what you want, Keypal writes the code and deploys it
 - **Scheduled Tasks** — Automate recurring jobs with natural language
-- **Plugins & MCP** — Extend capabilities by installing plugins or MCP servers
+- **Host Tools** — Extend capabilities with channel-aware host tools
 - **Self-Healing** — Auto-restarts on crash, auto-diagnoses and fixes errors
 - **Self-Extending** — Creates new scripts and skills on its own, tracked in git
 - **File & Image Support** — Send files/images to Keypal, receive files back
@@ -21,25 +21,22 @@ Keypal is a personal AI assistant that lives in your favorite messaging app. Pow
 git clone https://github.com/Foreverskyin0216/keypal.git
 cd keypal
 cp .env.example .env   # Fill in your tokens
-make setup             # Install deps + Claude Code CLI + pre-flight checks
+make setup             # Install deps + pre-flight checks
 make run               # Start bot (foreground)
 ```
 
 ## Environment Variables
 
 The canonical, always-up-to-date variable table lives in
-[`CLAUDE.md`](CLAUDE.md#environment-variables); [`.env.example`](.env.example)
+[`.omp/AGENTS.md`](.omp/AGENTS.md#environment-variables); [`.env.example`](.env.example)
 is the copy-paste template. This README keeps only the core variables and the
 per-feature knobs most people need.
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `TG_BOT_TOKEN` | Yes | — | Telegram bot token from [@BotFather](https://t.me/BotFather) |
-| `CLAUDE_MODEL` | No | `sonnet` | Default Claude model |
-| `TG_CLAUDE_MODEL` | No | — | Telegram model override (empty = `CLAUDE_MODEL`) |
-| `HARNESS` | No | `claude` | Agent runtime: `claude` or `omp` |
 | `OMP_BIN` | No | `omp` | omp executable |
-| `OMP_MODEL` | No | — | omp model (empty = omp default) |
+| `OMP_MODEL` | No | — | omp model (empty = omp default; set the DeepSeek selector here) |
 | `OMP_THINKING` | No | — | omp thinking level |
 | `OMP_APPROVAL_MODE` | No | `always-ask` | omp tool approval mode |
 | `ALLOWED_TG_USERS` | No | — | Comma-separated user IDs for access control (empty = allow all) |
@@ -57,10 +54,8 @@ per-feature knobs most people need.
 | `LINE_PASSWORD` | If LINE enabled | — | LINE account password |
 | `ALLOWED_LINE_USERS` | No | — | Comma-separated LINE MIDs (empty = allow all, with warning) |
 | `LINE_BOT_NAME` | No | `香草` | Persona name in the LINE system prompt |
-| `LINE_CLAUDE_MODEL` | No | — | LINE text model override (empty = `sonnet`) |
-| `LINE_IMAGE_CLAUDE_MODEL` | No | — | LINE image-turn model override (empty = `sonnet`) |
 | `LINE_IMAGE_DIR` | No | `~/Downloads/whale_png` | Local reaction images |
-| `LINE_ALLOWED_TOOLS` | No | safe tools + LINE tools | Tool allowlist; empty = SDK default |
+| `LINE_ALLOWED_TOOLS` | No | `WebSearch,WebFetch` | Built-in tool allowlist; empty = full OMP toolset |
 | `LINE_ENABLE_BASHKIT` | No | `false` | Enable the sandboxed bashkit tool for LINE |
 | `LINE_BASHKIT_DMS_ONLY` | No | `true` | Refuse bashkit in groups/rooms/Squares |
 | `LINE_BASHKIT_RATE_LIMIT` | No | `10` | Max bashkit calls per user per minute |
@@ -279,8 +274,6 @@ to get exact names; no mention is added unless the AI writes `@Name`.
 | `/help` | Show available commands |
 | `/services` | Manage hosted prototypes |
 | `/schedules` | Manage scheduled tasks |
-| `/plugins` | Browse & install plugins |
-| `/mcp` | Manage MCP server integrations |
 | `/git` | View pending commits & push (opt-in) |
 | `/usage` | View token spending for current session |
 | `/reset` | Start a fresh conversation |
@@ -288,7 +281,7 @@ to get exact names; no mention is added unless the AI writes `@Name`.
 ## Makefile
 
 ```bash
-make setup        # Install deps, Claude Code CLI, run pre-flight checks
+make setup        # Install deps, run pre-flight checks
 make run          # Start bot (foreground)
 make bg-run       # Start bot (background, with auto-restart + auto-repair)
 make stop         # Stop background bot
@@ -310,7 +303,7 @@ Channel Layer (auth, handlers, platform-specific UI)
   v
 Service Layer (platform-agnostic)
   ├── MessageQueue    Per-user ordering + concurrency control
-  └── ChatService     Claude Agent SDK (streaming, tools, MCP, plugins)
+  └── OmpChatService  omp RPC (streaming, host tools, sessions)
         |
         v
       Scripts & Skills (deploy, schedule, monitor, self-repair)
@@ -320,19 +313,19 @@ Each messaging platform gets its own channel module with a dedicated system prom
 
 ## Self-Healing
 
-- **Prototypes** crash → immediate detection → notify user → Claude Code diagnoses and fixes → auto-restart
-- **Scheduled tasks** fail → watchdog catches → Claude Code auto-repairs
-- **Bot** crashes → guardian detects → Claude Code diagnoses → auto-restart
+- **Prototypes** crash → immediate detection → notify user → omp diagnoses and fixes → auto-restart
+- **Scheduled tasks** fail → watchdog catches → omp auto-repairs
+- **Bot** crashes → guardian detects → omp diagnoses → auto-restart
 
 ## Self-Extending
 
-Scripts and skills live in the repo and are symlinked to `~/.claude/`. When the bot's Claude creates a new script or skill, it's written directly into the repo — tracked by git and portable across machines.
+Scripts and skills live in the repo and are symlinked to `~/.keypal/`. When the bot's agent creates a new script or skill, it's written directly into the repo — tracked by git and portable across machines.
 
 ## Tech Stack
 
 - Python 3.12+ / [uv](https://docs.astral.sh/uv/)
 - [python-telegram-bot](https://github.com/python-telegram-bot/python-telegram-bot) v22+
-- [Claude Agent SDK](https://platform.claude.com/docs/en/agent-sdk/overview)
+- [omp](https://github.com/can1357/oh-my-pi) with DeepSeek
 
 ## License
 

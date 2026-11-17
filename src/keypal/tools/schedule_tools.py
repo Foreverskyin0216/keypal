@@ -20,11 +20,6 @@ SCHEDULE_PROMPT_TOOL = "schedule_prompt"
 LIST_SCHEDULES_TOOL = "list_schedules"
 CANCEL_SCHEDULE_TOOL = "cancel_schedule"
 
-MCP_TOOL_NAMES = [
-    f"mcp__keypal_schedule__{name}"
-    for name in (SCHEDULE_MESSAGE_TOOL, SCHEDULE_PROMPT_TOOL, LIST_SCHEDULES_TOOL, CANCEL_SCHEDULE_TOOL)
-]
-
 MAX_PENDING_PER_CHAT = 20
 MAX_PAYLOAD_CHARS = 4000
 MAX_HORIZON_DAYS = 365
@@ -246,13 +241,3 @@ SCHEDULE_TOOL_SPECS: tuple[ScheduleToolSpec, ...] = (
         handler=cancel_schedule,
     ),
 )
-
-
-def build_schedule_mcp_server():
-    """Construct the in-proc SDK MCP server for scheduling tools."""
-    from claude_agent_sdk import create_sdk_mcp_server, tool
-
-    return create_sdk_mcp_server(
-        name="keypal_schedule",
-        tools=[tool(spec.name, spec.description, spec.parameters)(spec.handler) for spec in SCHEDULE_TOOL_SPECS],
-    )

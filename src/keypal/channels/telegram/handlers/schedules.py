@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 def _run_script(name: str, *args: str) -> dict | list:
     from pathlib import Path
 
-    script = Path.home() / ".claude" / "scripts" / name
+    script = Path.home() / ".keypal" / "scripts" / name
     result = subprocess.run([str(script), *args], capture_output=True, text=True)
     try:
         return json.loads(result.stdout)
@@ -77,7 +77,7 @@ async def schedules_command(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
 
 async def _handle_modify(query, name: str, context: ContextTypes.DEFAULT_TYPE) -> None:  # type: ignore[no-untyped-def]
-    """Ask user for new task description, then route to Claude Code."""
+    """Ask user for new task description, then route to the agent."""
     # Get current task info
     schedules = _run_script("list-schedules.sh")
     task = next((s for s in schedules if s["name"] == name), None) if isinstance(schedules, list) else None
