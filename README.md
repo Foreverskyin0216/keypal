@@ -62,10 +62,18 @@ per-feature knobs most people need.
 
 ### Model credentials
 
-Keypal does not call the model directly; omp resolves the provider key. Use
-`omp auth` / `omp login` to store it, or set `LITELLM_API_KEY` /
-`DEEPSEEK_API_KEY` in `.env` as a fallback. Keypal ignores those extra
-variables.
+Keypal does not call the model directly; omp resolves the provider key. For a
+cloud deployment using DeepSeek's official API:
+
+```dotenv
+OMP_MODEL=deepseek/deepseek-flash
+DEEPSEEK_API_KEY=your-key
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+```
+
+`deepseek/deepseek-flash` is OMP's direct DeepSeek provider. For a custom
+endpoint, use OMP's `models.yml` provider override instead of a `.env` URL.
+Keypal ignores these extra variables; omp reads them.
 
 ### Chat profiles
 

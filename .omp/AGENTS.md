@@ -193,9 +193,20 @@ make lint
 
 Keypal does not call the model directly, so its `Settings` does not read API
 keys. omp resolves provider credentials from its own auth store
-(`omp auth` / `omp login`) first, or from `LITELLM_API_KEY` /
-`DEEPSEEK_API_KEY` in the project `.env` as a fallback. Keypal ignores those
-extra variables.
+(`omp auth` / `omp login`) first, or from the project `.env` as a fallback.
+
+For a cloud deployment using DeepSeek's official API:
+
+```dotenv
+OMP_MODEL=deepseek/deepseek-flash
+DEEPSEEK_API_KEY=your-key
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+```
+
+`deepseek/deepseek-flash` is OMP's direct DeepSeek provider; its official base
+URL is `https://api.deepseek.com`. For a custom endpoint, use OMP's
+`models.yml` provider override instead of a `.env` URL. Keypal ignores the
+DeepSeek variables; omp reads them.
 
 ## Conventions
 

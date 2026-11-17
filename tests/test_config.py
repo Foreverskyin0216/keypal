@@ -33,7 +33,7 @@ def test_allowed_tg_user_ids_single(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_ignores_omp_provider_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TG_BOT_TOKEN", "test-token")
-    monkeypatch.setenv("LITELLM_API_KEY", "dummy-key")
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "dummy-key")
 
     from keypal.config import Settings
 
