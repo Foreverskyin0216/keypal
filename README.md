@@ -53,6 +53,7 @@ per-feature knobs most people need.
 | `LINE_EMAIL` | If LINE enabled | — | LINE account email |
 | `LINE_PASSWORD` | If LINE enabled | — | LINE account password |
 | `LINE_PINCODE` | No | — | Fixed 6-digit pincode (empty = random each login) |
+| `LINE_RESET_STORAGE_ON_START` | No | `false` | Clear the LINE session file on every restart |
 | `ALLOWED_LINE_USERS` | No | — | Comma-separated LINE MIDs (empty = allow all, with warning) |
 | `LINE_BOT_NAME` | No | `香草` | Persona name in the LINE system prompt |
 | `LINE_IMAGE_DIR` | No | `~/Downloads/whale_png` | Local reaction images |

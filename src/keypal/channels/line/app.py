@@ -1,5 +1,8 @@
+from __future__ import annotations
+
 import asyncio
 import logging
+from contextlib import suppress
 from pathlib import Path
 
 from keypal.channels.line import service_reaper, set_client
@@ -31,6 +34,11 @@ async def run_line_channel() -> None:
         )
 
     retry_delay = _INITIAL_RETRY_DELAY
+
+    if settings.line_reset_storage_on_start:
+        with suppress(OSError):
+            STORAGE_PATH.unlink(missing_ok=True)
+        logger.warning("LINE_RESET_STORAGE_ON_START: cleared %s", STORAGE_PATH)
 
     while True:
         logger.info("Connecting to LINE...")
