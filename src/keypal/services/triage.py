@@ -87,6 +87,7 @@ class TriageService:
         recent_text: str,
         new_message: str,
         system_prompt: str = "",
+        quote_text: str = "",
     ) -> TriageDecision:
         """Return whether the assistant should reply to this message."""
         if not self.enabled:
@@ -111,6 +112,7 @@ class TriageService:
         content = (
             profile_text
             + recent_text
+            + (quote_text.strip() + "\n" if quote_text.strip() else "")
             + "[New message]\n"
             + new_message.strip()
             + "\n\nReply with exactly one word: true or false."

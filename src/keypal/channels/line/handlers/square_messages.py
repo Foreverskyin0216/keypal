@@ -81,6 +81,7 @@ async def handle_square_message(event: SquareMessage) -> None:
     inner = _inner_message(event.raw or {})
     related = inner.get(_FIELD_RELATED_MESSAGE_ID) or inner.get("relatedMessageId")
     sender_name = (event.sender_display_name or "").strip() or from_mid
+    quote_prefix, attachments = await resolve_quote(related, square_chat_mid, is_square=True)
 
     if not await should_reply(
         is_my_message=is_my,
@@ -93,6 +94,7 @@ async def handle_square_message(event: SquareMessage) -> None:
         profile=profile,
         new_message=f"[{sender_name}]: {event.text or ''}",
         system_prompt=line_system_prompt(),
+        quote_prefix=quote_prefix,
     ):
         return
 
@@ -110,7 +112,6 @@ async def handle_square_message(event: SquareMessage) -> None:
     )
     image_catalog = await asyncio.to_thread(render_catalog)
 
-    quote_prefix, attachments = await resolve_quote(related, square_chat_mid, is_square=True)
     recent_prefix = format_recent_prefix(square_chat_mid, exclude_message_id=event.id)
     full_text = build_prompt(
         rhythm_text=rhythm_text,

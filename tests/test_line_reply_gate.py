@@ -180,3 +180,13 @@ async def test_mention_bypasses_proactive_cooldown(monkeypatch) -> None:
     text = f"@{settings.line_bot_name} hello"
     assert await should_reply(**_kwargs(_profile(), text=text, new_message=f"[Alice]: {text}")) is True
     assert len(fake.calls) == 1
+
+
+async def test_gate_passes_quote_context_to_triage(monkeypatch) -> None:
+    fake = _FakeTriage(False)
+    monkeypatch.setattr(reply_gate, "_triage", fake)
+    monkeypatch.setattr(settings, "profile_policy_group", "balanced")
+
+    await should_reply(**_kwargs(_profile(), quote_prefix="[Replied-to message from Alice]: context\n\n"))
+
+    assert fake.calls[0]["quote_text"] == "[Replied-to message from Alice]: context\n\n"

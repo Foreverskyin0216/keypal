@@ -101,6 +101,23 @@ async def test_triage_uses_persona_system_prompt() -> None:
     assert "Reply with exactly one word: true or false." in system
 
 
+async def test_triage_includes_quote_text() -> None:
+    fake = _FakeHTTP({"choices": [{"message": {"content": "false"}}]})
+    service = TriageService(http_client=fake)  # type: ignore[arg-type]
+
+    await service.decide(
+        chat_id="c_group",
+        profile_text="profile",
+        recent_text="recent",
+        quote_text="[Replied-to message from Alice]: original context\n\n",
+        new_message="[Bob]: follow-up",
+    )
+
+    user = fake.calls[0]["json"]["messages"][1]["content"]
+    assert "[Replied-to message from Alice]: original context" in user
+    assert user.index("[Replied-to message") < user.index("[New message]")
+
+
 async def test_triage_false_response() -> None:
     fake = _FakeHTTP({"choices": [{"message": {"content": "false"}}]})
     service = TriageService(http_client=fake)  # type: ignore[arg-type]

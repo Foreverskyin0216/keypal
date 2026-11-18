@@ -88,6 +88,7 @@ async def handle_talk_message(event: TalkMessage) -> None:
 
     raw = event.raw or {}
     related = raw.get(_FIELD_RELATED_MESSAGE_ID) or raw.get("relatedMessageId")
+    quote_prefix, attachments = await resolve_quote(related, session_mid(event))
     if not await should_reply(
         is_my_message=event.is_my_message,
         content_type=event.content_type,
@@ -99,6 +100,7 @@ async def handle_talk_message(event: TalkMessage) -> None:
         profile=profile,
         new_message=f"[{from_mid}]: {event.text or ''}",
         system_prompt=line_system_prompt(),
+        quote_prefix=quote_prefix,
     ):
         return
 
@@ -116,7 +118,6 @@ async def handle_talk_message(event: TalkMessage) -> None:
     )
     image_catalog = await asyncio.to_thread(render_catalog)
 
-    quote_prefix, attachments = await resolve_quote(related, session_mid(event))
     recent_prefix = "" if event.to_type == 0 else format_recent_prefix(event.to_mid, exclude_message_id=event.id)
     full_text = build_prompt(
         rhythm_text=rhythm_text,

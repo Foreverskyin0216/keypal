@@ -42,6 +42,7 @@ async def should_reply(
     profile: ChatProfile,
     new_message: str,
     system_prompt: str = "",
+    quote_prefix: str = "",
 ) -> bool:
     """Return whether the main agent should handle this message.
 
@@ -83,6 +84,7 @@ async def should_reply(
         chat_id=profile.facts.chat_id or chat_id,
         profile_text=profile_prefix(profile),
         recent_text=recent,
+        quote_text=quote_prefix,
         new_message=new_message,
         system_prompt=system_prompt,
     )
