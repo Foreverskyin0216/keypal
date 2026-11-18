@@ -14,14 +14,29 @@ logger = logging.getLogger(__name__)
 def _talk_member_list(chat: dict) -> list[dict[str, str]]:
     members_raw = chat.get(7) or chat.get("members") or []
     out: list[dict[str, str]] = []
-    for member in members_raw:
-        if not isinstance(member, dict):
-            continue
-        mid = member.get(1) or member.get("mid") or ""
-        name = member.get(20) or member.get("displayName") or member.get("display_name") or ""
-        if mid:
-            out.append({"mid": mid, "display_name": name})
-    return out
+    if isinstance(members_raw, list):
+        for member in members_raw:
+            if not isinstance(member, dict):
+                continue
+            mid = member.get(1) or member.get("mid") or ""
+            name = member.get(20) or member.get("displayName") or member.get("display_name") or ""
+            if mid:
+                out.append({"mid": mid, "display_name": name})
+    if out:
+        return out
+
+    extra = chat.get(8) or chat.get("extra") or {}
+    if not isinstance(extra, dict):
+        return []
+    group_extra = extra.get(1) or extra.get("groupExtra") or {}
+    if not isinstance(group_extra, dict):
+        return []
+    mids = group_extra.get(4) or group_extra.get("memberMids") or {}
+    if isinstance(mids, dict):
+        mids = list(mids.keys())
+    if not isinstance(mids, list):
+        return []
+    return [{"mid": str(mid), "display_name": ""} for mid in mids if mid]
 
 
 async def _list_chat_members(args: dict) -> dict:
@@ -43,8 +58,10 @@ async def _list_chat_members(args: dict) -> dict:
         else:
             to_type = getattr(event, "to_type", 0)
             if to_type in (1, 2):
+                from keypal.channels.line.mentions import resolve_talk_member_names
+
                 chat = await client.base.talk.get_chat(event.to_mid, with_members=True)
-                members = _talk_member_list(chat)
+                members = await resolve_talk_member_names(client, _talk_member_list(chat))
             else:
                 partner = event.from_mid
                 contact = await client.base.talk.get_contact(partner)

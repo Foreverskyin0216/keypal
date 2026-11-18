@@ -256,3 +256,19 @@ async def test_list_members_outside_line_rejected():
 async def test_unbound_context_rejected(tool, args):
     result = await _call(tool, args)
     assert result.get("is_error") is True
+
+
+async def test_list_members_talk_group_extra_shape():
+    event = _FakeTalkEvent(to_type=2, to_mid="c_group")
+    event._client.base.talk.get_chat = AsyncMock(return_value={8: {1: {4: {"u_alice": 1, "u_bob": 2}}}})
+    event._client.base.talk.get_contacts = AsyncMock(
+        return_value=[{1: "u_alice", 20: "Alice"}, {1: "u_bob", 20: "Bob"}]
+    )
+    with bind(_line(event)):
+        result = await _call(_list_chat_members, {})
+
+    parsed = json.loads(result["content"][0]["text"])
+    assert parsed == [
+        {"mid": "u_alice", "display_name": "Alice"},
+        {"mid": "u_bob", "display_name": "Bob"},
+    ]

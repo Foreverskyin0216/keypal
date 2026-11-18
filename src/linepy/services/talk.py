@@ -323,7 +323,7 @@ class TalkService:
     ) -> dict:
         """Get chat information."""
         result = await self.get_chats([chat_mid], with_invitees, with_members)
-        chats = result.get("chats", [])
+        chats = result.get("chats") or result.get(1) or []
         return chats[0] if chats else {}
 
     async def get_chats(

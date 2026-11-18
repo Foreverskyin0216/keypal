@@ -90,16 +90,57 @@ def _utf16_len(value: str) -> int:
 
 
 def _talk_members(chat: dict) -> list[dict[str, str]]:
+    # Legacy/test shape: field 7 is a list of member dicts. Real LINE Chat
+    # puts member mids under extra(8).groupExtra(1).memberMids(4) as a map.
     raw = chat.get(7) or chat.get("members") or []
     members: list[dict[str, str]] = []
-    for item in raw:
-        if not isinstance(item, dict):
+    if isinstance(raw, list):
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            mid = item.get(1) or item.get("mid") or ""
+            name = item.get(20) or item.get("displayName") or item.get("display_name") or ""
+            if mid:
+                members.append({"mid": str(mid), "display_name": str(name)})
+    if members:
+        return members
+
+    extra = chat.get(8) or chat.get("extra") or {}
+    if not isinstance(extra, dict):
+        return []
+    group_extra = extra.get(1) or extra.get("groupExtra") or {}
+    if not isinstance(group_extra, dict):
+        return []
+    mids = group_extra.get(4) or group_extra.get("memberMids") or {}
+    if isinstance(mids, dict):
+        mids = list(mids.keys())
+    if not isinstance(mids, list):
+        return []
+    return [{"mid": str(mid), "display_name": ""} for mid in mids if mid]
+
+
+async def resolve_talk_member_names(client: Any, members: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Fill Talk member display names via getContacts when only mids exist."""
+    if not members or all(member.get("display_name") for member in members):
+        return members
+    mids = [member["mid"] for member in members if member.get("mid")]
+    try:
+        contacts = await client.base.talk.get_contacts(mids)
+    except Exception:
+        logger.warning("talk contact lookup failed for %d members", len(mids), exc_info=True)
+        return members
+    names: dict[str, str] = {}
+    for contact in contacts:
+        if not isinstance(contact, dict):
             continue
-        mid = item.get(1) or item.get("mid") or ""
-        name = item.get(20) or item.get("displayName") or item.get("display_name") or ""
+        mid = contact.get(1) or contact.get("mid") or ""
+        name = contact.get(20) or contact.get("displayName") or contact.get("display_name") or ""
         if mid:
-            members.append({"mid": str(mid), "display_name": str(name)})
-    return members
+            names[str(mid)] = str(name)
+    return [
+        {"mid": member["mid"], "display_name": names.get(member["mid"], member.get("display_name", ""))}
+        for member in members
+    ]
 
 
 def _square_members(result: dict) -> list[dict[str, str]]:
@@ -156,7 +197,7 @@ async def fetch_members(client: Any, chat_id: str, metadata: dict[str, Any]) -> 
             to_type = int(metadata.get("to_type", 0) or 0)
             if to_type in (1, 2):
                 chat = await client.base.talk.get_chat(chat_id, with_members=True)
-                members = _talk_members(chat)
+                members = await resolve_talk_member_names(client, _talk_members(chat))
             else:
                 mid = str(metadata.get("to_mid") or chat_id)
                 contact = await client.base.talk.get_contact(mid)
