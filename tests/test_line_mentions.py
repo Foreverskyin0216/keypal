@@ -128,7 +128,23 @@ async def test_square_mention_uses_square_member_mid() -> None:
 
     payload = json.loads(meta["MENTION"])
     assert payload["MENTIONEES"] == [{"M": "p_alice", "S": "0", "E": "6"}]
-    client.base.square.get_square_chat_members.assert_awaited_once_with("m_chat")
+    client.base.square.get_square_chat_members.assert_awaited_once_with("m_chat", limit=100, continuation_token=None)
+
+
+async def test_square_mention_paginates_member_list() -> None:
+    client = _FakeClient()
+    client.base.square.get_square_chat_members = AsyncMock(
+        side_effect=[
+            {1: [{1: "p_alice", 2: "s_square", 3: "Alice"}], 2: "page-2"},
+            {1: [{1: "p_target", 2: "s_square", 3: "又白又菜"}], 2: ""},
+        ]
+    )
+
+    _, meta = await build_mention_metadata(client, "m_chat", _square_meta(), "@又白又菜 hi")
+
+    payload = json.loads(meta["MENTION"])
+    assert payload["MENTIONEES"] == [{"M": "p_target", "S": "0", "E": "5"}]
+    assert client.base.square.get_square_chat_members.await_count == 2
 
 
 async def test_square_mention_int_keyed_member_fields() -> None:

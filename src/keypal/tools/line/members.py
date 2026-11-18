@@ -24,20 +24,6 @@ def _talk_member_list(chat: dict) -> list[dict[str, str]]:
     return out
 
 
-def _square_member_list(result: dict) -> list[dict[str, str]]:
-    raw = result.get("squareMembers") or result.get("squareChatMembers") or result.get(1) or result.get(2) or []
-    out: list[dict[str, str]] = []
-    for member in raw:
-        if not isinstance(member, dict):
-            continue
-        # SquareMember: 1=squareMemberMid, 2=squareMid, 3=displayName.
-        mid = member.get("squareMemberMid") or member.get("mid") or member.get(1) or ""
-        name = member.get("displayName") or member.get("display_name") or member.get(3) or ""
-        if mid:
-            out.append({"mid": mid, "display_name": name})
-    return out
-
-
 async def _list_chat_members(args: dict) -> dict:
     ctx = _line_ctx()
     if isinstance(ctx, dict):
@@ -51,8 +37,9 @@ async def _list_chat_members(args: dict) -> dict:
     members: list[dict[str, str]] = []
     try:
         if _is_square(event):
-            result = await client.base.square.get_square_chat_members(event.square_chat_mid)
-            members = _square_member_list(result)
+            from keypal.channels.line.mentions import fetch_members
+
+            members = await fetch_members(client, event.square_chat_mid, {"is_square": True})
         else:
             to_type = getattr(event, "to_type", 0)
             if to_type in (1, 2):

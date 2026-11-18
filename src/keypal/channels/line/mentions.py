@@ -117,6 +117,29 @@ def _square_members(result: dict) -> list[dict[str, str]]:
     return members
 
 
+_SQUARE_MEMBER_PAGE_LIMIT = 100
+_SQUARE_MEMBER_MAX_PAGES = 20
+
+
+async def _fetch_square_members(client: Any, chat_id: str) -> list[dict[str, str]]:
+    """Fetch every Square chat member, following continuation tokens."""
+    members: list[dict[str, str]] = []
+    token: str | None = None
+    seen_tokens: set[str] = set()
+    for _ in range(_SQUARE_MEMBER_MAX_PAGES):
+        result = await client.base.square.get_square_chat_members(
+            chat_id,
+            limit=_SQUARE_MEMBER_PAGE_LIMIT,
+            continuation_token=token,
+        )
+        members.extend(_square_members(result))
+        token = result.get(2) or result.get("continuationToken") or ""
+        if not token or token in seen_tokens:
+            break
+        seen_tokens.add(token)
+    return members
+
+
 async def fetch_members(client: Any, chat_id: str, metadata: dict[str, Any]) -> list[dict[str, str]]:
     """Fetch chat members with a short cache; failures return an empty list."""
     key = f"{chat_id}:{bool(metadata.get('is_square'))}"
@@ -128,8 +151,7 @@ async def fetch_members(client: Any, chat_id: str, metadata: dict[str, Any]) -> 
     members: list[dict[str, str]] = []
     try:
         if metadata.get("is_square"):
-            result = await client.base.square.get_square_chat_members(chat_id)
-            members = _square_members(result)
+            members = await _fetch_square_members(client, chat_id)
         else:
             to_type = int(metadata.get("to_type", 0) or 0)
             if to_type in (1, 2):
