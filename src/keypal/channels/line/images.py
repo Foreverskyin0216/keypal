@@ -11,10 +11,14 @@ from pathlib import Path
 from keypal.config import settings
 
 _ALLOWED_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
+_PROJECT_ROOT = Path(__file__).resolve().parents[4]
 
 
 def image_dir() -> Path:
-    return Path(settings.line_image_dir).expanduser()
+    path = Path(settings.line_image_dir).expanduser()
+    if not path.is_absolute():
+        path = _PROJECT_ROOT / path
+    return path
 
 
 def list_images() -> list[str]:

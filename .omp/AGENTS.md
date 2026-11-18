@@ -153,7 +153,7 @@ make lint
 | `LINE_PINCODE` | No | — | Fixed 6-digit pincode for email login (empty = random each login) |
 | `LINE_RESET_STORAGE_ON_START` | No | `false` | Clear the LINE session file on every process start (forces re-authentication) |
 | `LINE_BOT_NAME` | No | `香草` | Persona name used in the LINE system prompt |
-| `LINE_IMAGE_DIR` | No | `~/Downloads/whale_png` | Local reaction images; filenames describe when to use them |
+| `LINE_IMAGE_DIR` | No | `assets/whale_png` | Project-relative reaction images; filenames describe when to use them |
 | `ALLOWED_LINE_USERS` | No | — | Comma-separated LINE MIDs (empty = allow all, with warning) |
 | `PROFILE_BOT_ROLE` | No | `個人助理` | Global role line used by auto-generated chat profiles |
 | `PROFILE_LANGUAGE` | No | `繁體中文` | Language line used by auto-generated chat profiles |

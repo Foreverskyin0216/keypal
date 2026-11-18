@@ -56,7 +56,7 @@ per-feature knobs most people need.
 | `LINE_RESET_STORAGE_ON_START` | No | `false` | Clear the LINE session file on every restart |
 | `ALLOWED_LINE_USERS` | No | — | Comma-separated LINE MIDs (empty = allow all, with warning) |
 | `LINE_BOT_NAME` | No | `香草` | Persona name in the LINE system prompt |
-| `LINE_IMAGE_DIR` | No | `~/Downloads/whale_png` | Local reaction images |
+| `LINE_IMAGE_DIR` | No | `assets/whale_png` | Project-relative reaction images |
 | `LINE_ALLOWED_TOOLS` | No | `WebSearch,WebFetch` | Built-in tool allowlist; empty = full OMP toolset |
 | `LINE_ENABLE_BASHKIT` | No | `false` | Enable the sandboxed bashkit tool for LINE |
 | `LINE_BASHKIT_DMS_ONLY` | No | `true` | Refuse bashkit in groups/rooms/Squares |
@@ -254,7 +254,7 @@ image tool.
 
 | Variable | Default | Notes |
 |----------|---------|-------|
-| `LINE_IMAGE_DIR` | `~/Downloads/whale_png` | Folder of PNG/JPG/JPEG/WEBP reaction images. |
+| `LINE_IMAGE_DIR` | `assets/whale_png` | Folder of PNG/JPG/JPEG/WEBP reaction images. |
 
 Only direct children of the folder are eligible; path traversal and files
 over 5 MB are rejected.

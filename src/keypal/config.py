@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     line_pincode: str = ""  # Fixed 6-digit pincode for email login (empty = random)
     line_reset_storage_on_start: bool = False  # Force a fresh LINE login on every process start
     line_bot_name: str = "香草"  # Persona name used in the LINE system prompt
-    line_image_dir: str = "~/Downloads/whale_png"  # Local reaction images; filenames describe when to use them
+    line_image_dir: str = "assets/whale_png"  # Project-relative reaction images; filenames describe when to use them
     allowed_line_users: str = ""  # Comma-separated LINE MIDs, empty = allow all
     # Global profile defaults. Per-chat profiles are auto-generated from chat
     # metadata; these values only supply the role, language, policy, and
