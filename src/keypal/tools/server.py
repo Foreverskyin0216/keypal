@@ -125,11 +125,12 @@ KEYPAL_LINE_TOOL_SPECS: tuple[LineToolSpec, ...] = (
     LineToolSpec(
         name="send_whale_image",
         description=(
-            "Send one image from the bot's local whale image folder. Use only when "
-            "the current mood or moment clearly matches one of the names in the "
-            "[Whale images] catalog. Pick the exact name; do not send an image every "
-            "turn. caption is optional — LINE has no native caption for images, so "
-            "a non-empty caption is sent as a follow-up text message. LINE-only."
+            "Send one image from the bot's local whale image folder. Use it when the "
+            "current mood or moment fits one of the names in the [Whale images] catalog; "
+            "be proactive about matching images (a few times per conversation), but do "
+            "not send one every turn. Pick the exact name. caption is optional — LINE "
+            "has no native caption for images, so a non-empty caption is sent as a "
+            "follow-up text message. LINE-only."
         ),
         parameters={"name": str, "caption": str},
         handler=_send_whale_image,

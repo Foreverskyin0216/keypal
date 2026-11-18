@@ -2,20 +2,11 @@
 
 from __future__ import annotations
 
-import pytest
-
 from keypal.channels.line import reply_gate
 from keypal.channels.line.reply_gate import should_reply
 from keypal.config import settings
 from keypal.services.chat_profile import ChatFacts, ChatProfile
 from keypal.services.triage import TriageDecision
-
-
-@pytest.fixture(autouse=True)
-def _clear_proactive_cooldown():
-    reply_gate._last_proactive.clear()
-    yield
-    reply_gate._last_proactive.clear()
 
 
 class _FakeTriage:
@@ -156,30 +147,17 @@ async def test_mention_always_passes_without_triage(monkeypatch) -> None:
     assert fake.calls == []
 
 
-async def test_second_proactive_join_is_blocked(monkeypatch) -> None:
+async def test_proactive_decisions_are_not_hard_cooldown(monkeypatch) -> None:
     fake = _FakeTriage(True)
     monkeypatch.setattr(reply_gate, "_triage", fake)
     monkeypatch.setattr(settings, "profile_policy_group", "balanced")
-    monkeypatch.setattr(settings, "line_proactive_cooldown_seconds", 600)
 
     first = await should_reply(**_kwargs(_profile()))
     second = await should_reply(**_kwargs(_profile()))
 
     assert first is True
-    assert second is False
-    assert len(fake.calls) == 1
-
-
-async def test_mention_bypasses_proactive_cooldown(monkeypatch) -> None:
-    fake = _FakeTriage(True)
-    monkeypatch.setattr(reply_gate, "_triage", fake)
-    monkeypatch.setattr(settings, "profile_policy_group", "balanced")
-    monkeypatch.setattr(settings, "line_proactive_cooldown_seconds", 600)
-
-    assert await should_reply(**_kwargs(_profile())) is True
-    text = f"@{settings.line_bot_name} hello"
-    assert await should_reply(**_kwargs(_profile(), text=text, new_message=f"[Alice]: {text}")) is True
-    assert len(fake.calls) == 1
+    assert second is True
+    assert len(fake.calls) == 2
 
 
 async def test_gate_passes_quote_context_to_triage(monkeypatch) -> None:

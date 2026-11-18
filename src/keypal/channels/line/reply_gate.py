@@ -2,14 +2,13 @@
 
 DMs always pass. Group/Square messages are decided by the cheap triage model,
 except that an explicit @mention always passes. Quotes and replies are not
-automatic yeses. Non-mentioned messages are proactive joins and are capped by
-a per-chat cooldown.
+automatic yeses. Non-mentioned messages rely on the triage prompt's
+default-silence rule rather than a forced cooldown.
 """
 
 from __future__ import annotations
 
 import logging
-import time
 
 from keypal.channels.line.inbound_cache import format_recent_prefix
 from keypal.channels.line.profile import profile_prefix
@@ -20,7 +19,6 @@ from keypal.services.triage import TriageService
 logger = logging.getLogger(__name__)
 
 _triage = TriageService()
-_last_proactive: dict[str, float] = {}
 
 
 def _is_mention(text: str, bot_name: str) -> bool:
@@ -47,7 +45,8 @@ async def should_reply(
     """Return whether the main agent should handle this message.
 
     An explicit @mention always passes. A quote/reply does not. Other
-    non-direct messages go through the triage model and a proactive cooldown.
+    non-direct messages go through the triage model, whose prompt defaults to
+    silence and only accepts clear invitations or direct questions.
     """
     if is_my_message or content_type != 0 or not text.strip():
         return False
@@ -68,13 +67,6 @@ async def should_reply(
         logger.info("[Gate] chat=%s reply=True reason=mention", chat_id)
         return True
 
-    now = time.monotonic()
-    last = _last_proactive.get(chat_id)
-    cooldown = settings.line_proactive_cooldown_seconds
-    if cooldown > 0 and last is not None and now - last < cooldown:
-        logger.info("[Gate] chat=%s reply=False reason=proactive_cooldown", chat_id)
-        return False
-
     recent = format_recent_prefix(
         history_chat_id,
         exclude_message_id=current_message_id,
@@ -88,7 +80,5 @@ async def should_reply(
         new_message=new_message,
         system_prompt=system_prompt,
     )
-    if decision.reply:
-        _last_proactive[chat_id] = now
     logger.info("[Gate] chat=%s reply=%s reason=%s", chat_id, decision.reply, decision.reason)
     return decision.reply
