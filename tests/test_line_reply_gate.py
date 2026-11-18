@@ -160,14 +160,15 @@ async def test_proactive_decisions_are_not_hard_cooldown(monkeypatch) -> None:
     assert len(fake.calls) == 2
 
 
-async def test_gate_passes_quote_context_to_triage(monkeypatch) -> None:
+async def test_quote_passes_without_triage(monkeypatch) -> None:
     fake = _FakeTriage(False)
     monkeypatch.setattr(reply_gate, "_triage", fake)
     monkeypatch.setattr(settings, "profile_policy_group", "balanced")
 
-    await should_reply(**_kwargs(_profile(), quote_prefix="[Replied-to message from Alice]: context\n\n"))
+    result = await should_reply(**_kwargs(_profile(), quote_prefix="[Replied-to message from Alice]: context\n\n"))
 
-    assert fake.calls[0]["quote_text"] == "[Replied-to message from Alice]: context\n\n"
+    assert result is True
+    assert fake.calls == []
 
 
 def test_triage_prompt_drops_tool_and_format_sections() -> None:
