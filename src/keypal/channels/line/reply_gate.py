@@ -44,9 +44,9 @@ async def should_reply(
 ) -> bool:
     """Return whether the main agent should handle this message.
 
-    An explicit @mention always passes. A quote/reply does not. Other
-    non-direct messages go through the triage model, whose prompt defaults to
-    silence and only accepts clear invitations or direct questions.
+    An explicit @mention always passes. A quoted/replied message also passes
+    directly, so follow-ups do not get lost to triage. Other non-direct
+    messages go through the triage model, whose prompt defaults to silence.
     """
     if is_my_message or content_type != 0 or not text.strip():
         return False
@@ -65,6 +65,10 @@ async def should_reply(
 
     if _is_mention(text, settings.line_bot_name):
         logger.info("[Gate] chat=%s reply=True reason=mention", chat_id)
+        return True
+
+    if quote_prefix.strip():
+        logger.info("[Gate] chat=%s reply=True reason=quote", chat_id)
         return True
 
     recent = format_recent_prefix(
