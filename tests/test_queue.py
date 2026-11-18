@@ -99,3 +99,12 @@ async def test_concurrency_limit() -> None:
         q.enqueue(4, "d"),
     )
     assert max_concurrent <= 2
+
+
+async def test_burst_is_processed_one_by_one() -> None:
+    """A burst must not be coalesced or dropped at worker shutdown."""
+    q = MessageQueue(handler=_echo_handler)
+    results = await asyncio.gather(*(q.enqueue(1, str(i)) for i in range(50)))
+
+    assert results == [f"user=1: {i}" for i in range(50)]
+    assert q.active_users == 0

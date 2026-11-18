@@ -30,42 +30,53 @@ class MessageQueue:
         self._handler = handler
         self._semaphore = asyncio.Semaphore(max_concurrent_users)
         self._user_queues: dict[int, _UserQueue] = {}
+        self._lock = asyncio.Lock()
 
     async def enqueue(self, user_id: int, message: str, **kwargs: Any) -> str:
         """Add a message to the user's queue and wait for the result."""
-        if user_id not in self._user_queues:
-            self._user_queues[user_id] = _UserQueue()
-
-        uq = self._user_queues[user_id]
         loop = asyncio.get_running_loop()
         future: asyncio.Future[str] = loop.create_future()
-        await uq.queue.put((message, kwargs, future))
 
-        if not uq.worker_running:
-            uq.worker_running = True
-            asyncio.create_task(self._process_user_queue(user_id))
+        # The lock closes the race where a worker sees an empty queue and is
+        # about to exit while enqueue() is adding the next message.
+        async with self._lock:
+            uq = self._user_queues.get(user_id)
+            if uq is None:
+                uq = _UserQueue()
+                self._user_queues[user_id] = uq
+            await uq.queue.put((message, kwargs, future))
+            if not uq.worker_running:
+                uq.worker_running = True
+                asyncio.create_task(self._process_user_queue(user_id))
 
         return await future
 
     async def _process_user_queue(self, user_id: int) -> None:
         uq = self._user_queues[user_id]
-        try:
-            while not uq.queue.empty():
-                message, kwargs, future = await uq.queue.get()
-                try:
-                    async with self._semaphore:
-                        result = await self._handler(user_id, message, **kwargs)
-                    future.set_result(result)
-                except Exception as e:
-                    logger.exception("Error processing message for user %d", user_id)
-                    if not future.done():
-                        future.set_exception(e)
-                finally:
-                    uq.queue.task_done()
-        finally:
-            uq.worker_running = False
-            if uq.queue.empty():
-                del self._user_queues[user_id]
+        while True:
+            try:
+                message, kwargs, future = uq.queue.get_nowait()
+            except asyncio.QueueEmpty:
+                # Re-check under the lock. If a producer slipped in a new
+                # item, keep going; otherwise this worker can safely retire.
+                async with self._lock:
+                    if uq.queue.empty():
+                        uq.worker_running = False
+                        if self._user_queues.get(user_id) is uq:
+                            del self._user_queues[user_id]
+                        return
+                    continue
+
+            try:
+                async with self._semaphore:
+                    result = await self._handler(user_id, message, **kwargs)
+                future.set_result(result)
+            except Exception as e:
+                logger.exception("Error processing message for user %d", user_id)
+                if not future.done():
+                    future.set_exception(e)
+            finally:
+                uq.queue.task_done()
 
     @property
     def active_users(self) -> int:
