@@ -530,14 +530,25 @@ class E2EE:
 
         self_key_data = await self.get_e2ee_self_key_data_by_key_id(self_key_id)
         if not self_key_data:
-            from ..client.exceptions import InternalError
-
-            raise InternalError(
-                "NoE2EEKey",
-                "E2EE Key has not been saved, try register or use E2EE Login",
+            # The server can still list an older self key id after a re-login.
+            # Fall back to the newest local key and override our own member
+            # entry below, otherwise group-key registration always fails with
+            # NoE2EEKey.
+            logger.warning(
+                "[E2EE] Server self key_id=%s has no local key; using newest local key",
+                self_key_id,
             )
+            self_key_data = await self.get_e2ee_self_key_data(self_mid)
+            local_key_id = self_key_data.get("keyId") or self_key_id
+            try:
+                self_key_id = int(local_key_id)
+            except (TypeError, ValueError):
+                self_key_id = local_key_id
+        else:
+            local_key_id = self_key_id
 
         self_key = b64decode(self_key_data["privKey"])
+        self_pub_key = b64decode(self_key_data["pubKey"])
 
         # Generate a random 32-byte private key for the group
         private_key = os.urandom(32)
@@ -562,6 +573,12 @@ class E2EE:
             # Get keyId and keyData - try numeric fields first
             key_id = key_info.get(2) or key_info.get("keyId")
             key_data = key_info.get(4) or key_info.get("keyData")
+
+            if mid == self_mid:
+                # Use the local key pair even when the server still lists an
+                # older self key id. Other members are unaffected.
+                key_id = self_key_id
+                key_data = self_pub_key
 
             if key_id is None or key_data is None:
                 continue
