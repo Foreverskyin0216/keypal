@@ -57,6 +57,11 @@ _REACTION_NAMES = {
 }
 
 
+def _is_deleted_message_error(exc: Exception) -> bool:
+    text = str(exc).lower()
+    return "すでに削除" in text or "already deleted" in text or "deleted message" in text
+
+
 async def _react_to_message(args: dict) -> dict:
     ctx = _line_ctx()
     if isinstance(ctx, dict):
@@ -77,6 +82,9 @@ async def _react_to_message(args: dict) -> dict:
         try:
             await event.react(reaction_type)
         except Exception as e:
+            if _is_deleted_message_error(e):
+                logger.info("react_to_message skipped deleted message for chat %s", ctx.chat_id)
+                return _ok("Message was already deleted; skipped reaction.")
             logger.exception("react_to_message failed for chat %s", ctx.chat_id)
             return _error(f"react failed: {e}")
         return _ok(f"Reacted with {_REACTION_NAMES[reaction_type]}.")
@@ -101,6 +109,9 @@ async def _react_to_message(args: dict) -> dict:
                 return _error(f"Talk message_id must be numeric, got {target_id!r}.")
             await client.base.talk.react(message_id=msg_id_int, reaction_type=reaction_type)
     except Exception as e:
+        if _is_deleted_message_error(e):
+            logger.info("react_to_message skipped deleted message %s for chat %s", target_id, ctx.chat_id)
+            return _ok("Message was already deleted; skipped reaction.")
         logger.exception("react_to_message failed for chat %s msg %s", ctx.chat_id, target_id)
         return _error(f"react failed: {e}")
 
