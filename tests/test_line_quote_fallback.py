@@ -128,3 +128,23 @@ async def test_fetch_message_parses_square_event_response() -> None:
     assert message.id == "msg-1"
     assert message.text == "hello from square"
     assert message.sender_display_name == "Alice"
+
+
+class _IntSenderMessage(_FakeQuotedMessage):
+    sender_display_name = 123
+    from_mid = "u_alice"
+
+
+class _IntSenderClient:
+    async def fetch_message(self, chat_id: str, message_id: str, *, is_square: bool = False):
+        return _IntSenderMessage()
+
+
+async def test_resolve_quote_handles_non_string_sender(monkeypatch) -> None:
+    inbound_cache._CACHE.clear()
+    monkeypatch.setattr(common, "get_client", lambda: _IntSenderClient())
+
+    prefix, attachments = await common.resolve_quote("msg-1", "c_chat")
+
+    assert prefix == "[Replied-to message from 123]: the original message\n\n"
+    assert attachments == []
