@@ -35,8 +35,11 @@ class AuthService:
         """
         refresh_token = await self.client.storage.get("refreshToken")
 
-        if not refresh_token or not isinstance(refresh_token, str):
+        if refresh_token is None or refresh_token == "":
             raise InternalError("refreshError", "refreshToken not found")
+        # LINE often returns a numeric refresh token; JSON storage then yields
+        # an int. Normalize it before building the Thrift request.
+        refresh_token = str(refresh_token)
 
         try:
             result = await self._refresh(refresh_token)

@@ -125,3 +125,15 @@ async def test_refresh_keeps_token_when_response_has_none():
 
     await svc.try_refresh_token()
     assert await client.storage.get("refreshToken") == "old-rt"
+
+
+async def test_refresh_accepts_numeric_refresh_token():
+    """LINE can store refreshToken as an int; it must still refresh."""
+    client = _FakeClient({"accessToken": "new-at", "refreshToken": "new-rt"})
+    client.storage._data["refreshToken"] = 384362
+    svc = AuthService(client)  # type: ignore[arg-type]
+
+    ok = await svc.try_refresh_token()
+
+    assert ok is True
+    assert client.auth_token == "new-at"
