@@ -71,6 +71,10 @@ async def _send_whale_image(args: dict) -> dict:
                     continue
                 raise
 
+        # The image itself is a complete reply. Mark the turn as sent so the
+        # handler does not append an automatic text message after it.
+        ctx.sent_messages += 1
+
         if caption and caption.strip() not in ctx.sent_texts:
             if _is_square(event):
                 await client.base.square.send_message(

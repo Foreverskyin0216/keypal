@@ -31,7 +31,7 @@ def test_render_catalog_has_names_and_usage_note(image_dir) -> None:
     assert "- 剛吃飽" in text
     assert "- 很開心的時候" in text
     assert "send_whale_image" in text
-    assert "Do not send every turn" in text
+    assert "Don't send one every turn" in text
 
 
 def test_render_catalog_empty_when_directory_missing(tmp_path, monkeypatch) -> None:

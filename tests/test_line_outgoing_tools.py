@@ -72,7 +72,8 @@ def image_dir(tmp_path, monkeypatch):
 
 async def test_send_whale_image_talk_group():
     event = _FakeTalkEvent(to_type=2, to_mid="c_group")
-    with bind(_line(event)):
+    ctx = _line(event)
+    with bind(ctx):
         result = await _call(_send_whale_image, {"name": "剛吃飽"})
 
     assert result.get("is_error") is None
@@ -81,6 +82,7 @@ async def test_send_whale_image_talk_group():
     assert call.kwargs["filename"] == "剛吃飽.png"
     assert call.kwargs["data"].startswith(b"\x89PNG")
     assert call.kwargs["e2ee"] is False
+    assert ctx.sent_messages == 1
 
 
 async def test_send_whale_image_talk_dm_uses_sender_mid():

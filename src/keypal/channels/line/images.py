@@ -37,7 +37,8 @@ def render_catalog() -> str:
         return ""
     lines = ["[Whale images]", *[f"- {name}" for name in names]]
     lines.append(
-        "(Send only when the moment clearly fits; use send_whale_image with the exact name. Do not send every turn.)"
+        "(Use images naturally for simple reactions; use send_whale_image with the exact name. "
+        "Don't send one every turn.)"
     )
     return "\n".join(lines) + "\n\n"
 
