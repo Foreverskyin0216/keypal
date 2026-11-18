@@ -488,7 +488,7 @@ class E2EE:
             h.update(arg)
         return h.digest()
 
-    async def try_register_e2ee_group_key(self, chat_mid: str) -> dict:
+    async def try_register_e2ee_group_key(self, chat_mid: str, *, _retry: bool = False) -> dict:
         """
         Register E2EE group key for a chat.
 
@@ -603,14 +603,23 @@ class E2EE:
             encrypted_shared_key = cipher.encrypt(padded_key)
             encrypted_shared_keys.append(encrypted_shared_key)
 
-        # Register the group key using the detected key version
-        result = await self.client.talk.register_e2ee_group_key(
-            key_version=detected_key_version,
-            chat_mid=chat_mid,
-            members=members,
-            key_ids=key_ids,
-            encrypted_shared_keys=encrypted_shared_keys,
-        )
+        # Register the group key using the detected key version. LINE can
+        # reject the first attempt with "member key updated" when a member's
+        # E2EE key rotated between fetching the roster and registering; retry
+        # once with a fresh roster.
+        try:
+            result = await self.client.talk.register_e2ee_group_key(
+                key_version=detected_key_version,
+                chat_mid=chat_mid,
+                members=members,
+                key_ids=key_ids,
+                encrypted_shared_keys=encrypted_shared_keys,
+            )
+        except Exception as e:
+            if not _retry and "member key updated" in str(e).lower():
+                logger.warning("[E2EE] Member key changed during group registration; retrying")
+                return await self.try_register_e2ee_group_key(chat_mid, _retry=True)
+            raise
 
         # Extract the group key ID from the result
         # The response contains field 2 = groupKeyId
