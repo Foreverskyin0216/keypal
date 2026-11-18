@@ -233,11 +233,12 @@ KEYPAL_LINE_TOOL_SPECS: tuple[LineToolSpec, ...] = (
         description=(
             "Open a Square thread by first sending a new message as its root/main "
             "message. text is the root message content; the bot posts it to the "
-            "main chat, then opens a thread anchored to that new message. Use only "
-            "when the user explicitly asks to open a thread. Square (OpenChat) "
-            "only — Talk groups don't have threads."
+            "main chat, then opens a thread anchored to that new message and posts "
+            "thread_text inside it. If thread_text is omitted, text is used again. "
+            "Use only when the user explicitly asks to open a thread. Square "
+            "(OpenChat) only — Talk groups don't have threads."
         ),
-        parameters={"text": str},
+        parameters={"text": str, "thread_text": str},
         handler=_open_thread,
         required=("text",),
     ),

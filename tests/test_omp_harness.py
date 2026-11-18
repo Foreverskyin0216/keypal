@@ -9,7 +9,7 @@ import shutil
 import pytest
 
 from keypal.services.omp_chat import OmpChatService, _encode_images, _normalize_tools, _parse_approval
-from keypal.services.omp_rpc import HostTool, OmpRpcClient, OmpRpcError
+from keypal.services.omp_rpc import STDOUT_LINE_LIMIT, HostTool, OmpRpcClient, OmpRpcError
 from keypal.services.safety import danger_gate
 
 
@@ -171,6 +171,36 @@ async def test_start_reports_exit_before_ready(tmp_path) -> None:
     client = OmpRpcClient(executable=str(fake))
     with pytest.raises(OmpRpcError, match="before the ready frame"):
         await client.start()
+
+
+async def test_start_sets_generous_stdout_line_limit(monkeypatch) -> None:
+    captured: dict = {}
+
+    class FakeProc:
+        def __init__(self) -> None:
+            self.stdin = None
+            self.stdout = asyncio.StreamReader(limit=STDOUT_LINE_LIMIT)
+            self.stderr = asyncio.StreamReader()
+            self.stdout.feed_data(b'{"type":"ready"}\n')
+            self.stdout.feed_eof()
+            self.stderr.feed_eof()
+
+        async def wait(self) -> int:
+            return 0
+
+    async def fake_create_subprocess_exec(*args, **kwargs):
+        captured.update(kwargs)
+        return FakeProc()
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_create_subprocess_exec)
+
+    client = OmpRpcClient()
+    await client.start()
+    try:
+        assert captured["limit"] == STDOUT_LINE_LIMIT
+        assert client._ready.is_set()
+    finally:
+        await client.stop()
 
 
 def test_line_host_tools_registered() -> None:

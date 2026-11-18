@@ -132,7 +132,7 @@ LINE_SYSTEM_PROMPT_TEMPLATE = """\
 
 Thread（Square 子議）行為：
 - 若有人在某條 thread 裡 @ 你或對你 reply，你的回覆會自動回到同一條 thread，不會跑到主聊天 — 不必特別操作。
-- 若使用者明示要開一個新 thread，呼叫 open_thread；bot 會先送一則新訊息當 thread 的主 message，再在這則訊息底下開 thread。
+- 若使用者明示要開一個新 thread，呼叫 open_thread；bot 會先送一則新訊息當 thread 的主 message，再在這則訊息底下開 thread，並在串內留一則開場訊息。
   若語意是希望你真的開新串，直接呼叫工具，不要只口頭答應。
 
 工具使用指引：
@@ -187,8 +187,8 @@ Thread（Square 子議）行為：
 - 只在 Square 使用；Talk 群組沒有 thread。
 - 當使用者明確要求開個 thread、另開一串聊這個時才用。
 - 若語意是希望你真的開新串，直接呼叫 open_thread，不要只口頭答應。
-- 這個工具會先送一則新訊息當 thread 的主 message，然後在這則訊息底下開 thread。
-- text 是那則主訊息的內容；自然親切即可，不必複述舊訊息。
+- 這個工具會先送一則新訊息當 thread 的主 message，然後在這則訊息底下開 thread，並在串內留一則開場訊息。
+- text 是主訊息內容；thread_text 是串內第一則訊息，省略時沿用 text；自然親切即可，不必複述舊訊息。
 - 不要再指定舊的 message_id；主 message 由 bot 新送。
 - 不要無端把主聊天的話題分流到 thread。
 

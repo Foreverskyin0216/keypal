@@ -41,6 +41,8 @@ async def _open_thread(args: dict) -> dict:
     if not text:
         return _error("text is required and must be non-empty.")
 
+    thread_text = str(args.get("thread_text", "")).strip() or text
+
     chat_mid = event.square_chat_mid
     client = getattr(event, "_client", None)
     if client is None:
@@ -66,4 +68,16 @@ async def _open_thread(args: dict) -> dict:
     if not thread_mid:
         return _error(f"Root message {root_id} was sent, but the server did not return a thread_mid.")
 
-    return _ok(f"Sent root message {root_id} and opened thread {thread_mid}.")
+    try:
+        await client.base.square.send_thread_message(
+            chat_mid=chat_mid,
+            thread_mid=thread_mid,
+            text=thread_text,
+        )
+    except Exception as e:
+        logger.exception("open_thread first thread message failed for chat %s thread %s", chat_mid, thread_mid)
+        return _error(
+            f"Root message {root_id} and thread {thread_mid} were created, but the first thread message failed: {e}"
+        )
+
+    return _ok(f"Sent root message {root_id}, opened thread {thread_mid}, and posted the first thread message.")

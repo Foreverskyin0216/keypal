@@ -29,6 +29,10 @@ READY_TIMEOUT = 30.0
 COMMAND_TIMEOUT = 60.0
 SHUTDOWN_TIMEOUT = 10.0
 STDERR_HISTORY = 40
+# One RPC frame is newline-delimited JSON. Tool results can easily exceed the
+# asyncio StreamReader default (64 KiB), which makes readline() raise
+# LimitOverrunError and kills the reader mid-turn. Keep a generous cap.
+STDOUT_LINE_LIMIT = 16 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -145,6 +149,7 @@ class OmpRpcClient:
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
+                limit=STDOUT_LINE_LIMIT,
             )
         except FileNotFoundError as exc:
             raise OmpRpcError("startup", f"omp executable not found: {self._executable}") from exc

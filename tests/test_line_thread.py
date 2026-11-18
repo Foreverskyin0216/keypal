@@ -151,9 +151,30 @@ async def test_open_thread_sends_root_then_opens_thread():
     sq = event._client.base.square
     sq.send_message.assert_awaited_once_with(square_chat_mid="m_chatX", text="let's discuss")
     sq.get_thread_mid.assert_awaited_once_with(chat_mid="m_chatX", message_id="root-msg")
-    sq.send_thread_message.assert_not_awaited()
+    sq.send_thread_message.assert_awaited_once_with(
+        chat_mid="m_chatX",
+        thread_mid="thread-NEW",
+        text="let's discuss",
+    )
     assert "root-msg" in result["content"][0]["text"]
     assert "thread-NEW" in result["content"][0]["text"]
+    assert "first thread message" in result["content"][0]["text"]
+
+
+async def test_open_thread_posts_custom_thread_text():
+    event = _FakeSquareEvent(chat_mid="m_chatX")
+    with bind(_line_ctx(event)):
+        result = await _call(
+            _open_thread,
+            {"text": "topic", "thread_text": "我先進來留個言"},
+        )
+
+    assert result.get("is_error") is None
+    event._client.base.square.send_thread_message.assert_awaited_once_with(
+        chat_mid="m_chatX",
+        thread_mid="thread-NEW",
+        text="我先進來留個言",
+    )
 
 
 async def test_open_thread_string_keyed_thread_response():
