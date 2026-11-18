@@ -103,12 +103,14 @@ def _talk_members(chat: dict) -> list[dict[str, str]]:
 
 
 def _square_members(result: dict) -> list[dict[str, str]]:
-    raw = result.get("squareMembers") or result.get(1) or result.get(2) or []
+    raw = result.get("squareMembers") or result.get("squareChatMembers") or result.get(1) or result.get(2) or []
     members: list[dict[str, str]] = []
     for item in raw:
         if not isinstance(item, dict):
             continue
-        mid = item.get("squareMemberMid") or item.get("mid") or item.get(2) or item.get(1) or ""
+        # SquareMember: 1=squareMemberMid, 2=squareMid, 3=displayName.
+        # Do not use field 2 here — it is the Square mid, not the member mid.
+        mid = item.get("squareMemberMid") or item.get("mid") or item.get(1) or ""
         name = item.get("displayName") or item.get("display_name") or item.get(3) or ""
         if mid:
             members.append({"mid": str(mid), "display_name": str(name)})

@@ -2,11 +2,20 @@
 
 from __future__ import annotations
 
+import pytest
+
 from keypal.channels.line import reply_gate
 from keypal.channels.line.reply_gate import should_reply
 from keypal.config import settings
 from keypal.services.chat_profile import ChatFacts, ChatProfile
 from keypal.services.triage import TriageDecision
+
+
+@pytest.fixture(autouse=True)
+def _clear_proactive_cooldown():
+    reply_gate._last_proactive.clear()
+    yield
+    reply_gate._last_proactive.clear()
 
 
 class _FakeTriage:
@@ -133,3 +142,41 @@ async def test_non_text_and_empty_never_call_triage(monkeypatch) -> None:
     assert await should_reply(**_kwargs(_profile(), content_type=1)) is False
     assert await should_reply(**_kwargs(_profile(), text="   ")) is False
     assert fake.calls == []
+
+
+async def test_mention_always_passes_without_triage(monkeypatch) -> None:
+    fake = _FakeTriage(False)
+    monkeypatch.setattr(reply_gate, "_triage", fake)
+    monkeypatch.setattr(settings, "profile_policy_group", "balanced")
+    text = f"@{settings.line_bot_name} hello"
+
+    result = await should_reply(**_kwargs(_profile(), text=text, new_message=f"[Alice]: {text}"))
+
+    assert result is True
+    assert fake.calls == []
+
+
+async def test_second_proactive_join_is_blocked(monkeypatch) -> None:
+    fake = _FakeTriage(True)
+    monkeypatch.setattr(reply_gate, "_triage", fake)
+    monkeypatch.setattr(settings, "profile_policy_group", "balanced")
+    monkeypatch.setattr(settings, "line_proactive_cooldown_seconds", 600)
+
+    first = await should_reply(**_kwargs(_profile()))
+    second = await should_reply(**_kwargs(_profile()))
+
+    assert first is True
+    assert second is False
+    assert len(fake.calls) == 1
+
+
+async def test_mention_bypasses_proactive_cooldown(monkeypatch) -> None:
+    fake = _FakeTriage(True)
+    monkeypatch.setattr(reply_gate, "_triage", fake)
+    monkeypatch.setattr(settings, "profile_policy_group", "balanced")
+    monkeypatch.setattr(settings, "line_proactive_cooldown_seconds", 600)
+
+    assert await should_reply(**_kwargs(_profile())) is True
+    text = f"@{settings.line_bot_name} hello"
+    assert await should_reply(**_kwargs(_profile(), text=text, new_message=f"[Alice]: {text}")) is True
+    assert len(fake.calls) == 1

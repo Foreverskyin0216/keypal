@@ -32,15 +32,13 @@ TRIAGE_SYSTEM_PROMPT = """\
 You are the reply gate for a chat assistant.
 Decide whether the assistant should reply to the new message.
 
-Use the assistant's persona, boundaries, and the chat context above. Do not
-use a fixed keyword or name list. Consider:
-- Is the message addressed to the assistant, or a follow-up to the assistant?
-- Does the persona suggest it would naturally join this moment?
-- Does it ask a question the assistant can answer, or make a request?
-- Is it casual chatter between other people?
+Default to false. Only reply true when the message is explicitly addressed to
+the assistant (for example an @mention), directly asks the assistant a question,
+or makes a request the assistant can answer. A quote or reply to the assistant
+is not enough by itself. Do not join casual chatter between other people.
 
-Ignore messages that are clearly not for the assistant.
-Reply with exactly one word: true or false.
+Use the assistant's persona and boundaries, but do not let them override the
+default-silence rule. Reply with exactly one word: true or false.
 """
 
 
@@ -105,8 +103,9 @@ class TriageService:
             gate_prompt = (
                 system_prompt.strip()
                 + "\n\n[Reply gate]\n"
-                + "Use the persona, boundaries, and chat context above to decide whether "
-                + "the assistant should reply. Do not rely on a fixed keyword or name list. "
+                + "Use the persona and chat context above, but default to false. "
+                + "Only reply true when the message explicitly addresses the assistant or "
+                + "directly asks it something. A quote/reply alone is not enough. "
                 + "Reply with exactly one word: true or false."
             )
         content = (
