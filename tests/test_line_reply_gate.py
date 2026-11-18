@@ -168,3 +168,18 @@ async def test_gate_passes_quote_context_to_triage(monkeypatch) -> None:
     await should_reply(**_kwargs(_profile(), quote_prefix="[Replied-to message from Alice]: context\n\n"))
 
     assert fake.calls[0]["quote_text"] == "[Replied-to message from Alice]: context\n\n"
+
+
+def test_triage_prompt_drops_tool_and_format_sections() -> None:
+    """The gate should not pay for tool docs it can never call."""
+    from keypal.channels.line.prompt import render, render_triage
+
+    full = render("芊鈴")
+    triage = render_triage("芊鈴")
+
+    assert "【群聊節奏】" in triage
+    assert "send_whale_image" not in triage
+    assert "WebSearch" not in triage
+    assert "聊天室訊息格式：" not in triage
+    assert len(triage) < len(full)
+    assert len(triage) < 4000
