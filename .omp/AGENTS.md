@@ -191,6 +191,7 @@ make lint
 | `EMOTION_WARMTH_TAU_HOURS` | No | `24` | Per-chat warmth decay time |
 | `LINE_ENABLE_BASHKIT` | No | `false` | Enable the sandboxed bashkit tool for LINE |
 | `LINE_BASHKIT_DMS_ONLY` | No | `true` | Refuse bashkit in groups/rooms/Squares |
+| `LINE_BASHKIT_ALLOW_SQUARE` | No | `false` | With `DMS_ONLY`, allow bashkit in Square chats |
 | `LINE_BASHKIT_RATE_LIMIT` | No | `10` | Max bashkit calls per user per minute |
 | `LINE_ALLOWED_TOOLS` | No | `WebSearch,WebFetch` | Comma-separated built-in tool allowlist for LINE. Default locks the channel to web search / fetch only (no Bash/Read/Write) since LINE groups expose the bot to non-owner users. Set to empty string to lift the restriction. LINE host tools are registered separately. |
 

@@ -60,6 +60,7 @@ per-feature knobs most people need.
 | `LINE_ALLOWED_TOOLS` | No | `WebSearch,WebFetch` | Built-in tool allowlist; empty = full OMP toolset |
 | `LINE_ENABLE_BASHKIT` | No | `false` | Enable the sandboxed bashkit tool for LINE |
 | `LINE_BASHKIT_DMS_ONLY` | No | `true` | Refuse bashkit in groups/rooms/Squares |
+| `LINE_BASHKIT_ALLOW_SQUARE` | No | `false` | With `DMS_ONLY`, allow bashkit in Square chats |
 | `LINE_BASHKIT_RATE_LIMIT` | No | `10` | Max bashkit calls per user per minute |
 
 ### Model credentials

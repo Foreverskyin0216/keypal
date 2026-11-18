@@ -72,6 +72,7 @@ class Settings(BaseSettings):
     emotion_warmth_tau_hours: float = 24.0
     line_enable_bashkit: bool = False  # Opt-in sandboxed bashkit tool for LINE
     line_bashkit_dms_only: bool = True  # Refuse bashkit in groups/rooms/Squares
+    line_bashkit_allow_square: bool = False  # With dms_only, allow Square chats
     line_bashkit_rate_limit: int = 10  # Max bashkit calls per user per minute
     # Comma-separated tool names the LINE channel is permitted to use.
     # Default locks the channel to web search / fetch only — group members are

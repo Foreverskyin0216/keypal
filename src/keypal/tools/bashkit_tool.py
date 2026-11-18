@@ -100,7 +100,9 @@ async def run_bashkit(args: dict[str, Any]) -> dict[str, Any]:
         return ctx
 
     if settings.line_bashkit_dms_only and _is_group_or_square(ctx.raw):
-        return _error("bashkit is only available in 1:1 chats.")
+        is_square = hasattr(ctx.raw, "square_chat_mid")
+        if not (settings.line_bashkit_allow_square and is_square):
+            return _error("bashkit is only available in 1:1 chats or enabled Square chats.")
 
     if _rate_limited(ctx.user_id):
         return _error(f"bashkit rate limit reached ({settings.line_bashkit_rate_limit}/minute).")
