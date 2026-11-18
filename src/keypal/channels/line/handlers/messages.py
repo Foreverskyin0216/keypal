@@ -6,7 +6,7 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING
 
-from keypal.channels.line import line_system_prompt
+from keypal.channels.line import line_triage_prompt
 from keypal.channels.line.handlers.common import (
     RESET_REPLY,
     authorized,
@@ -99,7 +99,7 @@ async def handle_talk_message(event: TalkMessage) -> None:
         is_dm=event.to_type == 0,
         profile=profile,
         new_message=f"[{from_mid}]: {event.text or ''}",
-        system_prompt=line_system_prompt(),
+        system_prompt=line_triage_prompt(),
         quote_prefix=quote_prefix,
     ):
         return

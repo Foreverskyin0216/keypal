@@ -6,6 +6,7 @@ import time
 from typing import TYPE_CHECKING
 
 from keypal.channels.line.prompt import render as _render_line_prompt
+from keypal.channels.line.prompt import render_triage as _render_line_triage_prompt
 from keypal.config import settings
 from keypal.services.base import ChatBackend
 from keypal.services.factory import create_chat_service
@@ -51,6 +52,11 @@ def line_system_prompt() -> str:
     prompt += SCHEDULE_PROMPT_ADDON
     prompt += SEND_MESSAGE_PROMPT_ADDON
     return prompt
+
+
+def line_triage_prompt() -> str:
+    """Return the trimmed persona prompt used only by the reply gate."""
+    return _render_line_triage_prompt(settings.line_bot_name)
 
 
 def _line_allowed_tools() -> list[str] | None:
