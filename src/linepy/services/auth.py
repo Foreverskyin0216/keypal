@@ -60,13 +60,15 @@ class AuthService:
             # linejs now persists the rotated refresh token (50d87f4); reusing
             # a stale token can fail the next refresh. Keep the server's new
             # value when it returns one.
-            new_refresh_token = result.get("refreshToken") or result.get(2)
+            # RefreshAccessTokenResponse: 1=accessToken, 2=duration,
+            # 4=tokenIssueTime, 5=refreshToken.
+            new_refresh_token = result.get("refreshToken") or result.get(5)
             if new_refresh_token:
-                await self.client.storage.set("refreshToken", new_refresh_token)
+                await self.client.storage.set("refreshToken", str(new_refresh_token))
 
             # Update expiration info if available
             token_issue_time = result.get("tokenIssueTimeEpochSec") or result.get(4)
-            duration_until_refresh = result.get("durationUntilRefreshInSec") or result.get(5)
+            duration_until_refresh = result.get("durationUntilRefreshInSec") or result.get(2)
 
             if token_issue_time and duration_until_refresh:
                 expire = int(token_issue_time) + int(duration_until_refresh)

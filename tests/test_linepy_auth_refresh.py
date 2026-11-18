@@ -77,14 +77,15 @@ async def test_refresh_handles_string_keyed_response():
 
 
 async def test_refresh_handles_int_keyed_response():
-    """Int-keyed shape must keep working too."""
-    client = _FakeClient({1: "new-at", 2: "new-rt", 4: 1000, 5: 3600})
+    """Int-keyed shape: 2=duration, 4=issueTime, 5=refreshToken."""
+    client = _FakeClient({1: "new-at", 2: 3600, 4: 1000, 5: "new-rt"})
     svc = AuthService(client)  # type: ignore[arg-type]
 
     ok = await svc.try_refresh_token()
     assert ok is True
     assert client.auth_token == "new-at"
     assert await client.storage.get("expire") == 4600
+    assert await client.storage.get("refreshToken") == "new-rt"
 
 
 async def test_refresh_response_without_access_token_raises():
@@ -112,7 +113,7 @@ async def test_refresh_persists_rotated_refresh_token_string_keyed():
 
 
 async def test_refresh_persists_rotated_refresh_token_int_keyed():
-    client = _FakeClient({1: "new-at", 2: "rotated-rt", 4: 1000, 5: 3600})
+    client = _FakeClient({1: "new-at", 2: 3600, 4: 1000, 5: "rotated-rt"})
     svc = AuthService(client)  # type: ignore[arg-type]
 
     await svc.try_refresh_token()
