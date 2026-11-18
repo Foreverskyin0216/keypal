@@ -215,3 +215,17 @@ async def test_multiple_react_calls_target_different_messages():
         (event.square_chat_mid, "msg-B", 3),
         (event.square_chat_mid, "msg-C", 1),
     ]
+
+
+async def test_deleted_target_is_nonfatal():
+    event = _FakeSquareEventWithClient()
+
+    async def fail(**kwargs):
+        raise RuntimeError("410: すでに削除されたメッセージです。")
+
+    event._client.base.square.react_to_message = fail  # type: ignore[method-assign]
+    with bind(_line_ctx(event)):
+        result = await _call({"reaction_type": 2, "message_id": "deleted-msg"})
+
+    assert result.get("is_error") is None
+    assert "deleted" in result["content"][0]["text"].lower()
