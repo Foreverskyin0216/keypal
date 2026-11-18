@@ -62,7 +62,8 @@ async def test_bashkit_rejects_group() -> None:
     assert "1:1" in result["content"][0]["text"]
 
 
-async def test_bashkit_rejects_square() -> None:
+async def test_bashkit_rejects_square(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "line_bashkit_allow_square", False)
     set_active_ctx(_ctx(FakeSquareEvent()))
     result = await run_bashkit({"commands": "echo hi"})
     assert result["is_error"] is True
@@ -107,3 +108,23 @@ async def test_bashkit_output_is_truncated() -> None:
     text = result["content"][0]["text"]
     assert "truncated" in text
     assert len(text) < 5000
+
+
+async def test_bashkit_square_allowed_when_enabled(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "line_bashkit_allow_square", True)
+    set_active_ctx(_ctx(FakeSquareEvent()))
+
+    result = await run_bashkit({"commands": "echo hi"})
+
+    assert result.get("is_error") is not True
+    assert "hi" in result["content"][0]["text"]
+
+
+async def test_bashkit_group_still_rejected_when_square_enabled(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "line_bashkit_allow_square", True)
+    set_active_ctx(_ctx(FakeGroupEvent()))
+
+    result = await run_bashkit({"commands": "echo hi"})
+
+    assert result["is_error"] is True
+    assert "1:1" in result["content"][0]["text"]
