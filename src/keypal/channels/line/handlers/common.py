@@ -111,7 +111,7 @@ async def resolve_quote(
         message = await client.fetch_message(chat_id, related_message_id, is_square=is_square)
         if message is None:
             return "", []
-        sender = (getattr(message, "sender_display_name", "") or "").strip() or message.from_mid
+        sender = str(getattr(message, "sender_display_name", "") or "").strip() or str(message.from_mid)
         content_type = message.content_type
         text = message.text
         message_id = message.id
