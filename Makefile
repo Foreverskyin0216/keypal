@@ -3,6 +3,7 @@
 INIT_SCRIPT := scripts/init.sh
 LOG_DIR := $(HOME)/logs/keypal
 PID_DIR := $(HOME)/.keypal/pids
+CHANNEL ?= all
 
 ## help: Show available commands
 help:
@@ -44,14 +45,14 @@ setup:
 
 ## run: Setup + start bot (foreground)
 run: setup
-	uv run python -m keypal
+	uv run python -m keypal --channel $(CHANNEL)
 
 ## bg-run: Setup + start bot with guardian (background, auto-restart + auto-repair)
 bg-run: setup
 	@if [ -f "$(PID_DIR)/guardian.pid" ] && kill -0 $$(cat "$(PID_DIR)/guardian.pid") 2>/dev/null; then \
 		echo "Already running (PID $$(cat $(PID_DIR)/guardian.pid))"; \
 	else \
-		nohup $(HOME)/.keypal/scripts/guardian.sh --channel all > $(LOG_DIR)/guardian.log 2>&1 & echo $$! > $(PID_DIR)/guardian.pid; \
+		nohup $(HOME)/.keypal/scripts/guardian.sh --channel $(CHANNEL) > $(LOG_DIR)/guardian.log 2>&1 & echo $$! > $(PID_DIR)/guardian.pid; \
 		echo "Started with guardian (PID $$(cat $(PID_DIR)/guardian.pid), log: $(LOG_DIR)/guardian.log)"; \
 	fi
 
