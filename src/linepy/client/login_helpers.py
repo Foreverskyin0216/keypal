@@ -127,6 +127,19 @@ async def login_with_password(
     if stored_auth_token and isinstance(stored_auth_token, str):
         base.auth_token = stored_auth_token
 
+    # Prefer the existing auth token. This avoids a password/pincode login on
+    # every restart when the token is still valid.
+    if base.auth_token:
+        try:
+            base.log("login", {"method": "auth_token"})
+            await base.login_process.ready()
+            base.log("login", {"status": "success", "method": "auth_token"})
+            return Client(base)
+        except Exception as e:
+            logger.warning(f"Stored auth token failed ({e}); trying refresh token")
+            base.log("login", {"error": "auth_token_failed", "fallback": "refresh_token"})
+            base.auth_token = None
+
     # Try to refresh token first
     try:
         refresh_token = await storage.get("refreshToken")

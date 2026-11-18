@@ -97,7 +97,7 @@ async def test_triage_uses_persona_system_prompt() -> None:
     system = fake.calls[0]["json"]["messages"][0]["content"]
     assert system.startswith("PERSONA PROMPT")
     assert "default to false" in system
-    assert "A quote/reply alone is not enough" in system
+    assert "A quote/reply to the assistant is a positive" in system
     assert "Reply with exactly one word: true or false." in system
 
 

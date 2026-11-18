@@ -36,7 +36,9 @@ Default to false. For non-mentioned group messages, be conservative: only
 reply true when the message directly asks the assistant a question, clearly
 invites it to join, or makes a request only the assistant should answer.
 Do not join casual banter, jokes, reactions, or side conversations between
-other people. A quote or reply to the assistant is not enough by itself.
+other people. A quote or reply to the assistant is a positive signal: lean
+toward true when it is a follow-up, question, reaction, or continuation, even
+if brief. It is still not automatic; ignore unrelated quotes.
 When in doubt, false.
 
 Use the assistant's persona and boundaries, but do not let them override the
@@ -109,7 +111,9 @@ class TriageService:
                 + "Use the persona and chat context above, but default to false. "
                 + "Only reply true when the message directly asks the assistant something "
                 + "or clearly invites it to join. Do not join casual banter, jokes, or "
-                + "side conversations. A quote/reply alone is not enough. "
+                + "side conversations. A quote/reply to the assistant is a positive "
+                + "signal; lean toward true for follow-ups, questions, reactions, or "
+                + "continuations, but ignore unrelated quotes. "
                 + "Reply with exactly one word: true or false."
             )
         content = (

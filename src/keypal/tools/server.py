@@ -111,7 +111,8 @@ KEYPAL_LINE_TOOL_SPECS: tuple[LineToolSpec, ...] = (
     LineToolSpec(
         name="react_to_message",
         description=(
-            "React to a LINE message with an emoji. Default target is the message "
+            "React to a LINE message with an emoji. Use it often for quick, natural "
+            "reactions; do not wait for the user to ask. Default target is the message "
             "that triggered this turn; pass message_id to react to a different "
             "message — e.g. one shown in the [Recent messages] section of the "
             "prompt. Call this tool multiple times in one turn to react to "
