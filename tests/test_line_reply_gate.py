@@ -171,16 +171,13 @@ async def test_quote_passes_without_triage(monkeypatch) -> None:
     assert fake.calls == []
 
 
-def test_triage_prompt_drops_tool_and_format_sections() -> None:
-    """The gate should not pay for tool docs it can never call."""
-    from keypal.channels.line.prompt import render, render_triage
+def test_triage_prompt_is_compact_and_conservative() -> None:
+    """The gate should be short and default to silence."""
+    from keypal.channels.line import line_triage_prompt
 
-    full = render("芊鈴")
-    triage = render_triage("芊鈴")
+    triage = line_triage_prompt()
 
-    assert "【群聊節奏】" in triage
+    assert "預設不要回" in triage
     assert "send_whale_image" not in triage
     assert "WebSearch" not in triage
-    assert "聊天室訊息格式：" not in triage
-    assert len(triage) < len(full)
-    assert len(triage) < 4000
+    assert len(triage) < 500

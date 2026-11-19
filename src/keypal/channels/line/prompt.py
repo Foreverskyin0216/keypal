@@ -297,18 +297,3 @@ Thread（Square 子議）行為：
 def render(bot_name: str) -> str:
     """Fill the {bot_name} placeholder and return the final prompt string."""
     return LINE_SYSTEM_PROMPT_TEMPLATE.format(bot_name=bot_name)
-
-
-_TRIAGE_CUTOFF = "\n聊天室訊息格式："
-
-
-def render_triage(bot_name: str) -> str:
-    """Render only the persona and group-rhythm blocks for the reply gate.
-
-    The triage model never calls tools, so the chat-format, thread, tool, and
-    formatting sections are dead weight there. Keeping them out saves input
-    tokens on every non-mentioned group message.
-    """
-    text = render(bot_name)
-    head, _, _ = text.partition(_TRIAGE_CUTOFF)
-    return head.rstrip() + "\n"

@@ -6,7 +6,6 @@ import time
 from typing import TYPE_CHECKING
 
 from keypal.channels.line.prompt import render as _render_line_prompt
-from keypal.channels.line.prompt import render_triage as _render_line_triage_prompt
 from keypal.config import settings
 from keypal.services.base import ChatBackend
 from keypal.services.factory import create_chat_service
@@ -55,8 +54,13 @@ def line_system_prompt() -> str:
 
 
 def line_triage_prompt() -> str:
-    """Return the trimmed persona prompt used only by the reply gate."""
-    return _render_line_triage_prompt(settings.line_bot_name)
+    """Return the compact, conservative policy used only by the reply gate."""
+    return (
+        "你是 LINE 群組的回覆判斷器。預設不要回。\n"
+        "只有當訊息直接問你、明確邀請你、或只有你能回答時才回。\n"
+        "不要接閒聊、玩笑、附和、側聊、或別人之間的對話。\n"
+        "沒有 mention 或 quote 時，寧可少回。\n"
+    )
 
 
 def _line_allowed_tools() -> list[str] | None:
