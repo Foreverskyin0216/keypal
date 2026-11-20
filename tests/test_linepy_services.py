@@ -197,3 +197,48 @@ async def test_e2ee_verify_accepts_newest_matching_local_key() -> None:
 
     assert await e2ee.verify_and_sync_e2ee_key() is False
     client.talk.register_e2ee_public_key.assert_not_awaited()
+
+
+async def test_decode_e2ee_key_v1_stores_every_keychain_generation() -> None:
+    from Crypto.Cipher import AES
+
+    from linepy.thrift import write_struct
+
+    client = _FakeE2EEClient()
+    client.profile = SimpleNamespace(mid="u_self")
+    e2ee = E2EE(client)  # type: ignore[arg-type]
+
+    secret = nacl.public.PrivateKey.generate()
+    server = nacl.public.PrivateKey.generate()
+    entries = []
+    for key_id in (7, 9):
+        key = nacl.public.PrivateKey.generate()
+        entries.append(
+            [
+                [8, 2, key_id],
+                [11, 4, bytes(key.public_key)],
+                [11, 5, bytes(key)],
+            ]
+        )
+    keychain = write_struct([[15, 1, [12, entries]]], 4)
+    keychain += b"\x00" * ((16 - len(keychain) % 16) % 16)
+
+    shared = e2ee.generate_shared_secret(bytes(secret), bytes(server.public_key))
+    aes_key = e2ee.get_sha256_sum(shared, b"Key")
+    aes_iv = e2ee.xor(e2ee.get_sha256_sum(shared, b"IV"))
+    encrypted = AES.new(aes_key, AES.MODE_CBC, aes_iv).encrypt(keychain)
+
+    result = await e2ee.decode_e2ee_key_v1(
+        {
+            "encryptedKeyChain": b64encode(encrypted).decode(),
+            "keyId": 7,
+            "publicKey": b64encode(bytes(server.public_key)).decode(),
+            "e2eeVersion": "2",
+        },
+        bytes(secret),
+    )
+
+    assert result is not None
+    assert result["keyId"] == 7
+    assert "e2eeKeys:7" in client.storage.data
+    assert "e2eeKeys:9" in client.storage.data

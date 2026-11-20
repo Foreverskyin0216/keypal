@@ -698,31 +698,46 @@ class E2EE:
             public_key = b64decode(data["publicKey"])
             e2ee_version = data.get("e2eeVersion")
 
-            priv_key, pub_key = self.decrypt_key_chain(
-                public_key,
-                secret,
-                encrypted_key_chain,
+            entries = self.decrypt_key_chain_entries(public_key, secret, encrypted_key_chain)
+            if not entries:
+                return None
+            selected = next(
+                (entry for entry in entries if str(entry["keyId"]) == str(key_id)),
+                entries[0] if len(entries) == 1 else None,
             )
+            if selected is None:
+                from ..client.exceptions import InternalError
 
-            result = {
-                "keyId": key_id,
-                "privKey": b64encode(priv_key).decode(),
-                "pubKey": b64encode(pub_key).decode(),
+                raise InternalError("NoE2EEKey", "Requested keyId is absent from the login keychain")
+
+            # Preserve every historical generation; old group messages are
+            # wrapped for whichever key id was current when they were sent.
+            for entry in entries:
+                result = {
+                    "keyId": entry["keyId"],
+                    "privKey": b64encode(entry["privKey"]).decode(),
+                    "pubKey": b64encode(entry["pubKey"]).decode(),
+                    "e2eeVersion": e2ee_version,
+                }
+                await self.client.storage.set(f"e2eeKeys:{entry['keyId']}", json.dumps(result))
+
+            selected_result = {
+                "keyId": selected["keyId"],
+                "privKey": b64encode(selected["privKey"]).decode(),
+                "pubKey": b64encode(selected["pubKey"]).decode(),
                 "e2eeVersion": e2ee_version,
             }
-
-            await self.client.storage.set(f"e2eeKeys:{key_id}", json.dumps(result))
-
-            return result
+            await self.save_e2ee_self_key_data(selected_result)
+            return selected_result
         return None
 
-    def decrypt_key_chain(
+    def decrypt_key_chain_entries(
         self,
         public_key: bytes,
         private_key: bytes,
         encrypted_key_chain: bytes,
-    ) -> tuple[bytes, bytes]:
-        """Decrypt key chain from E2EE login."""
+    ) -> list[dict]:
+        """Decrypt and validate every key in the E2EE login keychain."""
         shared_secret = self.generate_shared_secret(private_key, public_key)
         aes_key = self.get_sha256_sum(shared_secret, b"Key")
         aes_iv = self.xor(self.get_sha256_sum(shared_secret, b"IV"))
@@ -730,16 +745,59 @@ class E2EE:
         cipher = AES.new(aes_key, AES.MODE_CBC, aes_iv)
         keychain_data = cipher.decrypt(encrypted_key_chain)
 
-        # Parse thrift struct
         parsed = read_thrift_struct(keychain_data, 4)
-        key_data = parsed.get(1, {})
-        if isinstance(key_data, list):
-            key_data = key_data[0] if key_data else {}
+        entries = parsed.get(1) or parsed.get("keyChain") or []
+        if isinstance(entries, dict):
+            entries = [entries]
+        if not isinstance(entries, list):
+            return []
 
-        public_key_bytes = key_data.get(4, b"")
-        private_key_bytes = key_data.get(5, b"")
+        out: list[dict] = []
+        seen: set[int] = set()
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            entry_key_id = entry.get(2) or entry.get("keyId")
+            pub = entry.get(4) or entry.get("pubKey") or b""
+            priv = entry.get(5) or entry.get("privKey") or b""
+            if isinstance(pub, str):
+                pub = pub.encode("utf-8")
+            if isinstance(priv, str):
+                priv = priv.encode("utf-8")
+            if entry_key_id is None or len(pub) != 32 or len(priv) != 32:
+                continue
+            if crypto_scalarmult_base(priv) != pub:
+                logger.warning("[E2EE] Skipping invalid keychain entry keyId=%s", entry_key_id)
+                continue
+            try:
+                entry_key_id = int(entry_key_id)
+            except (TypeError, ValueError):
+                continue
+            if entry_key_id in seen:
+                continue
+            seen.add(entry_key_id)
+            out.append({"keyId": entry_key_id, "pubKey": pub, "privKey": priv})
+        return out
 
-        return private_key_bytes, public_key_bytes
+    def decrypt_key_chain(
+        self,
+        public_key: bytes,
+        private_key: bytes,
+        encrypted_key_chain: bytes,
+        key_id: int | str | None = None,
+    ) -> tuple[bytes, bytes]:
+        """Decrypt one key chain entry (selected by key_id when provided)."""
+        entries = self.decrypt_key_chain_entries(public_key, private_key, encrypted_key_chain)
+        selected = None
+        if key_id is not None:
+            selected = next((entry for entry in entries if str(entry["keyId"]) == str(key_id)), None)
+        elif len(entries) == 1:
+            selected = entries[0]
+        if selected is None:
+            from ..client.exceptions import InternalError
+
+            raise InternalError("NoE2EEKey", "A matching keyId is required for the login keychain")
+        return selected["privKey"], selected["pubKey"]
 
     def encrypt_device_secret(
         self,
