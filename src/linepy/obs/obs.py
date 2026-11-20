@@ -483,7 +483,7 @@ class OBS:
                 [11, 4, message_id],
                 [15, 27, [12, []]],
             ],
-            4,
+            3,
         )
 
     async def upload_talk_image(

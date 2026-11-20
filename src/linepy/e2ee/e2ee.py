@@ -399,6 +399,22 @@ class E2EE:
                 receiver_key_id = e2ee_group_shared_key.get(6) or e2ee_group_shared_key.get("receiverKeyId")
                 encrypted_shared_key = e2ee_group_shared_key.get(7) or e2ee_group_shared_key.get("encryptedSharedKey")
 
+                # A specific envelope key id must never be satisfied with a
+                # different (usually newest) group key: GCM will fail and the
+                # old message would be retried forever.
+                if key_id is not None and group_key_id is not None:
+                    try:
+                        mismatch = int(group_key_id) != int(key_id)
+                    except (TypeError, ValueError):
+                        mismatch = str(group_key_id) != str(key_id)
+                    if mismatch:
+                        from ..client.exceptions import InternalError
+
+                        raise InternalError(
+                            "E2EE_KEY_NOT_FOUND",
+                            f"Group key {key_id} is no longer available (server returned {group_key_id})",
+                        )
+
                 # Ensure encrypted_shared_key is bytes
                 if isinstance(encrypted_shared_key, str):
                     encrypted_shared_key = encrypted_shared_key.encode("utf-8")
@@ -410,9 +426,15 @@ class E2EE:
 
                 self_key_data = await self.get_e2ee_self_key_data_by_key_id(receiver_key_id)
                 if self_key_data is None:
-                    # The group key was encrypted for a key ID we no longer have
-                    logger.debug(f"[E2EE] Self key not found for key_id={receiver_key_id}, registering")
-                    return await self.try_register_e2ee_group_key(mid)
+                    # The group key was wrapped for a device key we no longer
+                    # have. Registering a new group key here would churn the
+                    # chat key for every old message, so fail this one cleanly.
+                    from ..client.exceptions import InternalError
+
+                    raise InternalError(
+                        "E2EE_KEY_NOT_FOUND",
+                        f"Group key {key_id or group_key_id} is wrapped for missing self key {receiver_key_id}",
+                    )
                 self_key = b64decode(self_key_data["privKey"])
 
                 # Try to get creator's public key and decrypt the group shared key
@@ -541,23 +563,14 @@ class E2EE:
 
         self_key_data = await self.get_e2ee_self_key_data_by_key_id(self_key_id)
         if not self_key_data:
-            # The server can still list an older self key id after a re-login.
-            # Fall back to the newest local key and override our own member
-            # entry below, otherwise group-key registration always fails with
-            # NoE2EEKey.
-            logger.warning(
-                "[E2EE] Server self key_id=%s has no local key; using newest local key",
-                self_key_id,
-            )
-            self_key_data = await self.get_e2ee_self_key_data(self_mid)
-            local_key_id = self_key_data.get("keyId") or self_key_id
-            try:
-                self_key_id = int(local_key_id)
-            except (TypeError, ValueError):
-                self_key_id = local_key_id
-        else:
-            local_key_id = self_key_id
+            # Never substitute a different local key: the roster entry is
+            # encrypted to this key id, and other members verify it.
+            from ..client.exceptions import InternalError
 
+            raise InternalError(
+                "E2EE_KEY_NOT_FOUND",
+                f"Server self key_id={self_key_id} has no local private key; re-login to rotate it",
+            )
         self_key = b64decode(self_key_data["privKey"])
         self_pub_key = b64decode(self_key_data["pubKey"])
 
