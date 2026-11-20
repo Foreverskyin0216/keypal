@@ -181,3 +181,13 @@ def test_triage_prompt_is_compact_and_conservative() -> None:
     assert "send_whale_image" not in triage
     assert "WebSearch" not in triage
     assert len(triage) < 500
+
+
+async def test_dm_image_passes_without_triage(monkeypatch) -> None:
+    fake = _FakeTriage(False)
+    monkeypatch.setattr(reply_gate, "_triage", fake)
+
+    result = await should_reply(**_kwargs(_profile("dm"), is_dm=True, content_type=1, text=""))
+
+    assert result is True
+    assert fake.calls == []

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from keypal.channels.line import get_client, pick_chat_service
 from keypal.channels.line.inbound_cache import InboundRecord, lookup, record_inbound
-from keypal.channels.line.mentions import build_mention_metadata
+from keypal.channels.line.mentions import build_mention_metadata, resolve_talk_sender_name
 from keypal.config import settings
 from keypal.tools.context import ChannelContext, bind, line_metadata
 
@@ -66,6 +66,7 @@ def record_inbound_event(
     chat_id: str,
     *,
     is_square: bool,
+    sender_display_name: str = "",
 ) -> None:
     record_inbound(
         chat_id,
@@ -77,7 +78,7 @@ def record_inbound_event(
             content_metadata=event.content_metadata or {},
             is_square=is_square,
             received_at=time.time(),
-            sender_display_name=getattr(event, "sender_display_name", "") or "",
+            sender_display_name=sender_display_name or getattr(event, "sender_display_name", "") or "",
         ),
     )
 
@@ -97,6 +98,7 @@ async def resolve_quote(
     if not related_message_id:
         return "", []
 
+    message = None
     quoted = lookup(chat_id, related_message_id)
     if quoted is not None:
         sender = (quoted.sender_display_name or "").strip() or quoted.sender_mid
@@ -116,6 +118,11 @@ async def resolve_quote(
         text = message.text
         message_id = message.id
 
+    if not is_square and message is not None and sender == str(message.from_mid):
+        client = get_client()
+        if client is not None:
+            sender = await resolve_talk_sender_name(client, str(message.from_mid)) or sender
+
     if content_type == 0:
         snippet = (text or "").strip()
         if not snippet:
@@ -127,15 +134,26 @@ async def resolve_quote(
         client = get_client()
         if client is None:
             return "", []
-        try:
-            data, _meta = await client.base.obs.download_message_data(
-                message_id=message_id,
-                is_preview=False,
-                is_square=is_square,
-            )
-        except Exception:
-            logger.exception("Failed to download quoted image %s", message_id)
-            return "", []
+        if message is None:
+            message = await client.fetch_message(chat_id, message_id, is_square=is_square)
+        if message is not None and not is_square and hasattr(message, "get_data"):
+            try:
+                data, _meta = await message.get_data()
+            except Exception:
+                logger.exception("Failed to download quoted E2EE image %s", message_id)
+                data = b""
+        else:
+            try:
+                data, _meta = await client.base.obs.download_message_data(
+                    message_id=message_id,
+                    is_preview=False,
+                    is_square=is_square,
+                )
+            except Exception:
+                logger.exception("Failed to download quoted image %s", message_id)
+                return "", []
+        if not data:
+            return f"[Replied-to image from {sender}, download failed]\n\n", []
         if len(data) > MAX_IMAGE_BYTES:
             logger.warning(
                 "Quoted image %s is %d bytes, exceeds %d limit; skipping attach",

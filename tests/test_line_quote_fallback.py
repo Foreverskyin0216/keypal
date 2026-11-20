@@ -148,3 +148,48 @@ async def test_resolve_quote_handles_non_string_sender(monkeypatch) -> None:
 
     assert prefix == "[Replied-to message from 123]: the original message\n\n"
     assert attachments == []
+
+
+class _FakeImageMessage:
+    sender_display_name = "Alice"
+    from_mid = "u_alice"
+    content_type = 1
+    text = ""
+    id = "img-1"
+
+    async def get_data(self, preview: bool = False):
+        return b"\x89PNG\r\n\x1a\nimage", {"filename": "image.png"}
+
+
+class _FakeImageClient:
+    def __init__(self) -> None:
+        self.calls = []
+
+    async def fetch_message(self, chat_id: str, message_id: str, *, is_square: bool = False):
+        self.calls.append((chat_id, message_id, is_square))
+        return _FakeImageMessage()
+
+
+async def test_resolve_quote_uses_e2ee_image_download(monkeypatch) -> None:
+    inbound_cache._CACHE.clear()
+    inbound_cache.record_inbound(
+        "c_chat",
+        inbound_cache.InboundRecord(
+            message_id="img-1",
+            sender_mid="u_alice",
+            content_type=1,
+            text="",
+            content_metadata={},
+            is_square=False,
+            received_at=float("inf"),
+            sender_display_name="Alice",
+        ),
+    )
+    client = _FakeImageClient()
+    monkeypatch.setattr(common, "get_client", lambda: client)
+
+    prefix, attachments = await common.resolve_quote("img-1", "c_chat")
+
+    assert prefix == "[Replied-to image from Alice]\n\n"
+    assert attachments == [(b"\x89PNG\r\n\x1a\nimage", "image/jpeg")]
+    assert client.calls == [("c_chat", "img-1", False)]

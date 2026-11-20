@@ -272,3 +272,14 @@ async def test_list_members_talk_group_extra_shape():
         {"mid": "u_alice", "display_name": "Alice"},
         {"mid": "u_bob", "display_name": "Bob"},
     ]
+
+
+async def test_list_members_talk_group_reads_contact_field_22():
+    event = _FakeTalkEvent(to_type=2, to_mid="c_group")
+    event._client.base.talk.get_chat = AsyncMock(return_value={8: {1: {4: {"u_alice": 1}}}})
+    event._client.base.talk.get_contacts = AsyncMock(return_value=[{1: "u_alice", 22: "Alice"}])
+    with bind(_line(event)):
+        result = await _call(_list_chat_members, {})
+
+    parsed = json.loads(result["content"][0]["text"])
+    assert parsed == [{"mid": "u_alice", "display_name": "Alice"}]

@@ -6,8 +6,9 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING
 
-from keypal.channels.line import line_triage_prompt
+from keypal.channels.line import get_client, line_triage_prompt
 from keypal.channels.line.handlers.common import (
+    MAX_IMAGE_BYTES,
     RESET_REPLY,
     authorized,
     build_prompt,
@@ -21,6 +22,7 @@ from keypal.channels.line.handlers.common import (
 )
 from keypal.channels.line.images import render_catalog
 from keypal.channels.line.inbound_cache import format_recent_prefix
+from keypal.channels.line.mentions import resolve_talk_sender_name
 from keypal.channels.line.profile import get_or_create_talk_profile_async, profile_prefix
 from keypal.channels.line.reply_gate import should_reply
 from keypal.config import settings
@@ -70,7 +72,14 @@ async def handle_talk_message(event: TalkMessage) -> None:
     if not authorized(from_mid, label="user"):
         return
 
-    record_inbound_event(event, session_mid(event), is_square=False)
+    client = get_client()
+    sender_name = await resolve_talk_sender_name(client, from_mid) if client is not None else from_mid
+    record_inbound_event(
+        event,
+        session_mid(event),
+        is_square=False,
+        sender_display_name=sender_name,
+    )
 
     profile = await get_or_create_talk_profile_async(event)
     chat_profile.PROFILE_STORE.record_message(profile.facts.chat_id)
@@ -98,16 +107,34 @@ async def handle_talk_message(event: TalkMessage) -> None:
         current_message_id=event.id,
         is_dm=event.to_type == 0,
         profile=profile,
-        new_message=f"[{from_mid}]: {event.text or ''}",
+        new_message=f"[{sender_name}]: {event.text or ''}",
         system_prompt=line_triage_prompt(),
         quote_prefix=quote_prefix,
     ):
         return
 
-    text = event.text
+    text = event.text or ""
+    attachments = list(attachments)
+    image_note = ""
+    if event.content_type == 1:
+        try:
+            data, _meta = await event.get_data()
+        except Exception:
+            logger.exception("Failed to download Talk image %s", event.id)
+            data = b""
+        if data and len(data) <= MAX_IMAGE_BYTES:
+            attachments.append((data, "image/jpeg"))
+            image_note = f"[{sender_name} sent an image]"
+        elif data:
+            logger.warning("Talk image %s is %d bytes, exceeds %d limit", event.id, len(data), MAX_IMAGE_BYTES)
+            image_note = f"[{sender_name} sent an image, too large to attach]"
+        else:
+            image_note = f"[{sender_name} sent an image, download failed]"
+
+    body = f"{image_note} {text}".strip() if image_note else text
     user_id = mid_to_user_id(session_mid(event))
 
-    logger.info("LINE talk message from %s: %s", from_mid, text[:80])
+    logger.info("LINE talk message from %s (%s): %s", sender_name, from_mid, text[:80] or image_note[:80])
 
     rhythm = await ensure_today_rhythm()
     rhythm_text = render_rhythm(rhythm) if rhythm is not None else ""
@@ -127,7 +154,7 @@ async def handle_talk_message(event: TalkMessage) -> None:
         quote_prefix=quote_prefix,
         emotion_text=emotion_text,
         now_text=render_now(),
-        body=text,
+        body=body,
     )
 
     channel_ctx = ChannelContext(

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Literal
 from Crypto.Cipher import AES
 from Crypto.Random import get_random_bytes
 
-from ..thrift import write_thrift
+from ..thrift import write_struct
 
 if TYPE_CHECKING:
     from ..client.base_client import BaseClient
@@ -411,24 +411,24 @@ class OBS:
         Returns:
             Tuple of (decrypted_data, filename) or None
         """
-        chunks = message.get("chunks", [])
-        content_metadata = message.get("contentMetadata", {})
+        chunks = message.get(20) or message.get("chunks", [])
+        content_metadata = message.get(18) or message.get("contentMetadata", {})
 
         if not chunks:
             return None
 
-        # Build X-Talk-Meta header
+        # Build X-Talk-Meta header (same minimal Message struct as linejs).
         message_data = self._build_message_thrift(message)
         talk_meta = b64encode(json.dumps({"message": b64encode(message_data).decode()}).encode()).decode()
 
         # Determine obs path based on content type
-        content_type = message.get("contentType", 0)
+        content_type = message.get(15) or message.get("contentType", 0)
         if isinstance(content_type, str):
             type_map = {"IMAGE": 1, "VIDEO": 2, "AUDIO": 3, "FILE": 14}
             content_type = type_map.get(content_type, 0)
 
         namespace_map = {1: "emi", 2: "emv", 3: "ema", 14: "emf"}
-        obs_namespace = namespace_map.get(content_type, "emi")
+        obs_namespace = str(content_metadata.get("SID") or namespace_map.get(content_type, "emi"))
 
         oid = content_metadata.get("OID", "")
 
@@ -439,11 +439,14 @@ class OBS:
             add_headers={"x-talk-meta": talk_meta},
         )
 
-        # Decrypt message chunks to get key material
-        decrypted_meta = await self.client.e2ee.decrypt_e2ee_message(message)
-        meta_info = decrypted_meta.get("contentMetadata", {})
-
+        # Decrypt message chunks to get key material. The listener may have
+        # already decrypted this message, in which case keyMaterial is present.
+        meta_info = content_metadata
         key_material_b64 = meta_info.get("keyMaterial", "")
+        if not key_material_b64:
+            decrypted_meta = await self.client.e2ee.decrypt_e2ee_message(message)
+            meta_info = decrypted_meta.get(18) or decrypted_meta.get("contentMetadata", {})
+            key_material_b64 = meta_info.get("keyMaterial", "")
         if not key_material_b64:
             # Try to get from MEDIA_CONTENT_INFO
             media_info = meta_info.get("MEDIA_CONTENT_INFO", "")
@@ -473,24 +476,15 @@ class OBS:
         return decrypted_data, filename
 
     def _build_message_thrift(self, message: dict) -> bytes:
-        """Build thrift serialized message for X-Talk-Meta header."""
-        # Simplified message struct for OBS
-        message_data = []
-
-        if "id" in message:
-            message_data.append([11, 4, message["id"]])
-        if "from" in message:
-            message_data.append([11, 1, message["from"]])
-        if "to" in message:
-            message_data.append([11, 2, message["to"]])
-        if "contentType" in message:
-            ct = message["contentType"]
-            if isinstance(ct, str):
-                type_map = {"IMAGE": 1, "VIDEO": 2, "AUDIO": 3, "FILE": 14}
-                ct = type_map.get(ct, 0)
-            message_data.append([8, 3, ct])
-
-        return write_thrift(message_data, "")
+        """Build the minimal thrift Message used by X-Talk-Meta (linejs)."""
+        message_id = message.get(4) or message.get("id") or ""
+        return write_struct(
+            [
+                [11, 4, message_id],
+                [15, 27, [12, []]],
+            ],
+            4,
+        )
 
     async def upload_talk_image(
         self,

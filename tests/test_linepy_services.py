@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from base64 import b64encode
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
+
+import nacl.public
 
 from linepy.e2ee.e2ee import E2EE
 from linepy.services.square import SquareService
@@ -129,3 +133,67 @@ async def test_e2ee_public_key_cache_is_scoped_by_mid() -> None:
 
     assert client.storage.data["e2eePublicKeys:u_alice:1"] == b64encode(b"key-u_alice").decode()
     assert client.storage.data["e2eePublicKeys:u_bob:1"] == b64encode(b"key-u_bob").decode()
+
+
+async def test_e2ee_verify_registers_new_key_with_server_allocated_id() -> None:
+    client = _FakeE2EEClient()
+    client.profile = SimpleNamespace(mid="u_self")
+    client.talk.get_e2ee_public_keys = AsyncMock(return_value=[{2: 99, 4: b"another-device", 5: 100}])
+    client.talk.register_e2ee_public_key = AsyncMock(return_value={2: 100})
+    client.get_reqseq = AsyncMock(return_value=42)
+    e2ee = E2EE(client)  # type: ignore[arg-type]
+
+    assert await e2ee.verify_and_sync_e2ee_key() is True
+
+    call = client.talk.register_e2ee_public_key.await_args
+    assert call.kwargs["key_id"] == 0
+    stored = json.loads(client.storage.data["e2eeKeys:100"])
+    assert stored["keyId"] == 100
+
+
+async def test_e2ee_verify_uses_newest_server_key_not_older_local_match() -> None:
+    client = _FakeE2EEClient()
+    client.profile = SimpleNamespace(mid="u_self")
+    private_key = nacl.public.PrivateKey.generate()
+    client.storage.data["e2eeKeys:7"] = json.dumps(
+        {
+            "keyId": 7,
+            "privKey": b64encode(bytes(private_key)).decode(),
+            "pubKey": b64encode(bytes(private_key.public_key)).decode(),
+        }
+    )
+    client.talk.get_e2ee_public_keys = AsyncMock(
+        return_value=[
+            {2: 7, 4: bytes(private_key.public_key), 5: 100},
+            {2: 99, 4: b"another-device", 5: 200},
+        ]
+    )
+    client.talk.register_e2ee_public_key = AsyncMock(return_value={2: 100})
+    client.get_reqseq = AsyncMock(return_value=42)
+    e2ee = E2EE(client)  # type: ignore[arg-type]
+
+    assert await e2ee.verify_and_sync_e2ee_key() is True
+    assert client.talk.register_e2ee_public_key.await_args.kwargs["key_id"] == 0
+
+
+async def test_e2ee_verify_accepts_newest_matching_local_key() -> None:
+    client = _FakeE2EEClient()
+    client.profile = SimpleNamespace(mid="u_self")
+    private_key = nacl.public.PrivateKey.generate()
+    key_data = {
+        "keyId": 7,
+        "privKey": b64encode(bytes(private_key)).decode(),
+        "pubKey": b64encode(bytes(private_key.public_key)).decode(),
+    }
+    client.storage.data["e2eeKeys:7"] = json.dumps(key_data)
+    client.talk.get_e2ee_public_keys = AsyncMock(
+        return_value=[
+            {2: 6, 4: b"older-device", 5: 100},
+            {2: 7, 4: bytes(private_key.public_key), 5: 200},
+        ]
+    )
+    client.talk.register_e2ee_public_key = AsyncMock()
+    e2ee = E2EE(client)  # type: ignore[arg-type]
+
+    assert await e2ee.verify_and_sync_e2ee_key() is False
+    client.talk.register_e2ee_public_key.assert_not_awaited()

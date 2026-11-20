@@ -48,7 +48,9 @@ async def should_reply(
     directly, so follow-ups do not get lost to triage. Other non-direct
     messages go through the triage model, whose prompt defaults to silence.
     """
-    if is_my_message or content_type != 0 or not text.strip():
+    if is_my_message or content_type not in (0, 1):
+        return False
+    if content_type == 0 and not text.strip():
         return False
 
     if is_dm:
@@ -70,6 +72,10 @@ async def should_reply(
     if quote_prefix.strip():
         logger.info("[Gate] chat=%s reply=True reason=quote", chat_id)
         return True
+
+    if content_type == 1:
+        logger.info("[Gate] chat=%s reply=False reason=unquoted_image", chat_id)
+        return False
 
     recent = format_recent_prefix(
         history_chat_id,

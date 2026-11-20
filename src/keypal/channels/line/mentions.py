@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 _CACHE_TTL_SECONDS = 300
 _MEMBERS_CACHE: dict[str, tuple[float, list[dict[str, str]]]] = {}
+_NAME_CACHE: dict[str, tuple[float, str]] = {}
 
 # Raw OpType values that can change a Talk chat's members or display names.
 # Membership events clear the whole small cache; parsing per-chat ids from
@@ -71,6 +72,7 @@ def _event_type(event: dict) -> object:
 def invalidate_members_cache() -> None:
     """Clear cached member lists after a membership or profile change."""
     _MEMBERS_CACHE.clear()
+    _NAME_CACHE.clear()
 
 
 def invalidate_members_on_talk_event(event: dict) -> None:
@@ -89,6 +91,38 @@ def _utf16_len(value: str) -> int:
     return len(value.encode("utf-16-le")) // 2
 
 
+def _contact_name(item: dict) -> str:
+    """Extract a display name from Contact (22/27) or Profile (20)."""
+    return str(
+        item.get(22)
+        or item.get("displayName")
+        or item.get("display_name")
+        or item.get(27)
+        or item.get("displayNameOverridden")
+        or item.get(20)
+        or ""
+    )
+
+
+async def resolve_talk_sender_name(client: Any, mid: str) -> str:
+    """Resolve one Talk sender's display name with a short cache."""
+    if not mid:
+        return ""
+    now = time.monotonic()
+    cached = _NAME_CACHE.get(mid)
+    if cached is not None and now - cached[0] < _CACHE_TTL_SECONDS:
+        return cached[1]
+    try:
+        contact = await client.base.talk.get_contact(mid)
+    except Exception:
+        logger.debug("talk sender lookup failed for %s", mid, exc_info=True)
+        return mid
+    name = _contact_name(contact) if isinstance(contact, dict) else ""
+    name = name or mid
+    _NAME_CACHE[mid] = (now, name)
+    return name
+
+
 def _talk_members(chat: dict) -> list[dict[str, str]]:
     # Legacy/test shape: field 7 is a list of member dicts. Real LINE Chat
     # puts member mids under extra(8).groupExtra(1).memberMids(4) as a map.
@@ -99,9 +133,9 @@ def _talk_members(chat: dict) -> list[dict[str, str]]:
             if not isinstance(item, dict):
                 continue
             mid = item.get(1) or item.get("mid") or ""
-            name = item.get(20) or item.get("displayName") or item.get("display_name") or ""
+            name = _contact_name(item)
             if mid:
-                members.append({"mid": str(mid), "display_name": str(name)})
+                members.append({"mid": str(mid), "display_name": name})
     if members:
         return members
 
@@ -134,9 +168,9 @@ async def resolve_talk_member_names(client: Any, members: list[dict[str, str]]) 
         if not isinstance(contact, dict):
             continue
         mid = contact.get(1) or contact.get("mid") or ""
-        name = contact.get(20) or contact.get("displayName") or contact.get("display_name") or ""
+        name = _contact_name(contact)
         if mid:
-            names[str(mid)] = str(name)
+            names[str(mid)] = name
     return [
         {"mid": member["mid"], "display_name": names.get(member["mid"], member.get("display_name", ""))}
         for member in members
@@ -202,8 +236,7 @@ async def fetch_members(client: Any, chat_id: str, metadata: dict[str, Any]) -> 
                 mid = str(metadata.get("to_mid") or chat_id)
                 contact = await client.base.talk.get_contact(mid)
                 if isinstance(contact, dict):
-                    name = contact.get(20) or contact.get("displayName") or ""
-                    members = [{"mid": mid, "display_name": str(name)}]
+                    members = [{"mid": mid, "display_name": _contact_name(contact)}]
     except Exception:
         logger.warning("mention member lookup failed for %s", chat_id, exc_info=True)
         return []

@@ -97,33 +97,36 @@ class E2EE:
             logger.debug("[E2EE] No E2EE keys registered on server, will generate new key")
             return await self._generate_and_register_e2ee_key()
 
-        # Get the most recent key from the server
-        # Keys are returned with fields: 1=version, 2=keyId, 4=keyData, 5=createdTime
-        server_key = server_keys[0] if server_keys else None
-        if not server_key:
-            logger.debug("[E2EE] No E2EE key found on server, will generate new key")
-            return await self._generate_and_register_e2ee_key()
+        # Keys are returned with fields: 1=version, 2=keyId, 4=keyData, 5=createdTime.
+        # Only the newest server key matters: LINE encrypts new messages to it,
+        # and keeping an older matching key would leave group keys wrapped for
+        # a device key we cannot use.
+        def _rank(key: dict) -> tuple[int, int]:
+            created = key.get(5) or key.get("createdTime") or 0
+            key_id = key.get(2) or key.get("keyId") or 0
+            try:
+                return int(created), int(key_id)
+            except (TypeError, ValueError):
+                return 0, 0
 
+        server_key = max(server_keys, key=_rank)
         server_key_id = server_key.get(2) or server_key.get("keyId")
         server_pub_key_data = server_key.get(4) or server_key.get("keyData", b"")
         if isinstance(server_pub_key_data, str):
             server_pub_key_data = server_pub_key_data.encode("utf-8")
 
-        # Check if we have the corresponding local key
         local_key_data = await self.get_e2ee_self_key_data_by_key_id(server_key_id)
         if not local_key_data:
             logger.warning(
-                f"[E2EE] No local key found for server key_id={server_key_id}. "
-                "This account may have been logged in on another device. "
-                "Generating new key..."
+                "[E2EE] No local key for newest server key_id=%s (server ids=%s). Generating a new key...",
+                server_key_id,
+                [key.get(2) or key.get("keyId") for key in server_keys],
             )
             return await self._generate_and_register_e2ee_key()
 
-        # Verify the local key pair matches the server's public key
+        # Verify the local key pair matches the server's public key.
         local_priv_key = b64decode(local_key_data.get("privKey", ""))
         local_pub_key = b64decode(local_key_data.get("pubKey", ""))
-
-        # Derive public key from private key to verify
         derived_pub_key = crypto_scalarmult_base(local_priv_key)
 
         if derived_pub_key != local_pub_key:
@@ -131,10 +134,10 @@ class E2EE:
             return await self._generate_and_register_e2ee_key()
 
         if derived_pub_key != server_pub_key_data:
-            logger.warning("[E2EE] Local public key doesn't match server, registering local key")
-            # Register our local key to the server
+            logger.warning("[E2EE] Local public key doesn't match newest server key; registering local key")
             return await self._register_local_e2ee_key(local_key_data)
 
+        await self.save_e2ee_self_key_data(local_key_data)
         logger.debug(f"[E2EE] Key verification successful - key_id={server_key_id}")
         return False
 
@@ -151,25 +154,30 @@ class E2EE:
         priv_key_bytes = bytes(private_key)
         pub_key_bytes = bytes(private_key.public_key)
 
-        # Use next key ID (reqSeq can be reused from client)
+        # Let the server allocate the key ID (linejs sends keyId=0). Using
+        # reqSeq here collides with a key another device already registered,
+        # which surfaces as "duplicated row for keyId=..." and leaves the
+        # account stuck on a server key we do not have locally.
         req_seq = await self.client.get_reqseq()
-        key_id = req_seq  # Use reqSeq as key ID
         version = 1
         created_time = int(time.time() * 1000)
 
-        logger.debug(f"[E2EE] Registering new E2EE key with key_id={key_id}")
+        logger.debug("[E2EE] Registering new E2EE key with server-allocated key_id")
 
         try:
             result = await self.client.talk.register_e2ee_public_key(
                 req_seq=req_seq,
                 version=version,
-                key_id=key_id,
+                key_id=0,
                 key_data=pub_key_bytes,
                 created_time=created_time,
             )
 
             # Extract the registered key ID from the response
-            registered_key_id = result.get(2) or result.get("keyId") or key_id
+            registered_key_id = result.get(2) or result.get("keyId")
+            if registered_key_id is None:
+                logger.error("[E2EE] registerE2EEPublicKey response missing keyId")
+                return False
 
             # Save the key pair locally
             key_data = {
@@ -199,32 +207,35 @@ class E2EE:
         import time
 
         pub_key_bytes = b64decode(local_key_data.get("pubKey", ""))
-        key_id = int(local_key_data.get("keyId", 0))
+        old_key_id = int(local_key_data.get("keyId", 0))
+        original_key_data = dict(local_key_data)
         version = 1
         created_time = int(time.time() * 1000)
 
         req_seq = await self.client.get_reqseq()
 
-        logger.debug(f"[E2EE] Registering local E2EE key with key_id={key_id}")
+        logger.debug("[E2EE] Registering local E2EE key with server-allocated key_id")
 
         try:
             result = await self.client.talk.register_e2ee_public_key(
                 req_seq=req_seq,
                 version=version,
-                key_id=key_id,
+                key_id=0,
                 key_data=pub_key_bytes,
                 created_time=created_time,
             )
 
-            registered_key_id = result.get(2) or result.get("keyId") or key_id
+            registered_key_id = result.get(2) or result.get("keyId")
+            if registered_key_id is None:
+                logger.error("[E2EE] registerE2EEPublicKey response missing keyId")
+                return False
             logger.info(f"[E2EE] Registered local E2EE key_id={registered_key_id}")
 
-            # Update local storage if key_id changed
-            if registered_key_id != key_id:
-                local_key_data["keyId"] = registered_key_id
-                await self.save_e2ee_self_key_data_by_key_id(registered_key_id, local_key_data)
-                await self.save_e2ee_self_key_data(local_key_data)
-
+            local_key_data["keyId"] = registered_key_id
+            await self.save_e2ee_self_key_data_by_key_id(registered_key_id, local_key_data)
+            await self.save_e2ee_self_key_data(local_key_data)
+            if old_key_id:
+                await self.save_e2ee_self_key_data_by_key_id(old_key_id, original_key_data)
             return True
         except Exception as e:
             logger.error(f"[E2EE] Failed to register local E2EE key: {e}")
@@ -920,6 +931,13 @@ class E2EE:
             location = await self._decrypt_e2ee_location_message(message)
             message[11] = location  # Field 11 = location
             message["location"] = location
+        else:
+            # Media payloads decrypt to JSON with keyMaterial/fileName. Keep
+            # the result in contentMetadata so OBS download can use it.
+            _, meta = await self._decrypt_e2ee_text_message(message)
+            existing_meta = message.get(18) or message.get("contentMetadata", {})
+            message[18] = {**existing_meta, **meta}
+            message["contentMetadata"] = message[18]
 
         return message
 

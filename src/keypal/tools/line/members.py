@@ -19,9 +19,17 @@ def _talk_member_list(chat: dict) -> list[dict[str, str]]:
             if not isinstance(member, dict):
                 continue
             mid = member.get(1) or member.get("mid") or ""
-            name = member.get(20) or member.get("displayName") or member.get("display_name") or ""
+            name = (
+                member.get(22)
+                or member.get("displayName")
+                or member.get("display_name")
+                or member.get(27)
+                or member.get("displayNameOverridden")
+                or member.get(20)
+                or ""
+            )
             if mid:
-                out.append({"mid": mid, "display_name": name})
+                out.append({"mid": mid, "display_name": str(name)})
     if out:
         return out
 
@@ -66,8 +74,16 @@ async def _list_chat_members(args: dict) -> dict:
                 partner = event.from_mid
                 contact = await client.base.talk.get_contact(partner)
                 if isinstance(contact, dict):
-                    name = contact.get(20) or contact.get("displayName") or ""
-                    members = [{"mid": partner, "display_name": name}]
+                    name = (
+                        contact.get(22)
+                        or contact.get("displayName")
+                        or contact.get("display_name")
+                        or contact.get(27)
+                        or contact.get("displayNameOverridden")
+                        or contact.get(20)
+                        or ""
+                    )
+                    members = [{"mid": partner, "display_name": str(name)}]
                 else:
                     members = [{"mid": partner, "display_name": ""}]
     except Exception as e:
