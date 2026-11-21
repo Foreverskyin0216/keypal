@@ -26,11 +26,6 @@ class E2EE:
 
     def __init__(self, client: "BaseClient"):
         self.client = client
-        # Track recently registered group keys to avoid re-registration loops
-        # Maps chat_mid -> timestamp when last registered
-        self._recent_group_key_registrations: dict[str, float] = {}
-        # Minimum time between group key registrations (30 seconds)
-        self._min_registration_interval = 30.0
 
     async def get_e2ee_self_key_data(self, mid: str) -> dict:
         """Get E2EE key data for self."""
@@ -1112,25 +1107,15 @@ class E2EE:
                     )
                 except ValueError as retry_error:
                     if "MAC check failed" in str(retry_error):
-                        # The message cannot be decrypted - register new group key for future
-                        import time
-
-                        last_registration = self._recent_group_key_registrations.get(to, 0)
-                        now = time.time()
-                        if now - last_registration >= self._min_registration_interval:
-                            await self.client.storage.delete(f"e2eeGroupKeys:{to}:{receiver_key_id}")
-                            await self.client.storage.delete(f"e2eeGroupKeys:{to}")
-                            try:
-                                await self.try_register_e2ee_group_key(to)
-                                self._recent_group_key_registrations[to] = now
-                                logger.debug("[E2EE.decrypt] New group key registered")
-                            except Exception as reg_error:
-                                logger.debug(f"[E2EE.decrypt] Failed to register: {reg_error}")
-
-                        # Re-raise the original error - this message cannot be decrypted
+                        # Never register a replacement group key here. Doing
+                        # so overwrites the working key for every member and
+                        # makes all later messages undecryptable. This message
+                        # simply cannot be decrypted with the keys we have.
+                        logger.warning(
+                            "[E2EE.decrypt] Group message still fails after key refresh; leaving group key intact"
+                        )
                         raise retry_error
-                    else:
-                        raise
+                    raise
             else:
                 raise
 
