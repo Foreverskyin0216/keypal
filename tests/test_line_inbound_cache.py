@@ -160,3 +160,29 @@ def test_format_recent_prefix_respects_limit():
     assert len(body_lines) == 3
     assert "M-19" in text and "M-18" in text and "M-17" in text
     assert "M-16" not in text
+
+
+def test_format_recent_prefix_since_last_agent_message():
+    for i in range(4):
+        ic.record_inbound(CHAT_A, _record(f"M-{i}", text=f"msg{i}"))
+    ic.mark_agent_message(CHAT_A, "M-1")
+    text = ic.format_recent_prefix(
+        CHAT_A,
+        exclude_message_id="M-3",
+        since_message_id=ic.last_agent_message_id(CHAT_A),
+    )
+    assert "M-2" in text
+    assert "M-1" not in text
+    assert "M-0" not in text
+
+
+def test_format_recent_prefix_since_current_returns_empty():
+    ic.record_inbound(CHAT_A, _record("M-1", text="only"))
+    ic.mark_agent_message(CHAT_A, "M-1")
+    assert (
+        ic.format_recent_prefix(
+            CHAT_A,
+            since_message_id=ic.last_agent_message_id(CHAT_A),
+        )
+        == ""
+    )

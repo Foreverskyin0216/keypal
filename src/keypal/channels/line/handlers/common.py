@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import time
 from typing import TYPE_CHECKING, Any
@@ -46,8 +47,14 @@ def authorized(from_mid: str, *, label: str = "user") -> bool:
 
 
 def mid_to_user_id(mid: str) -> int:
-    """Convert a chat MID to a stable int for OmpChatService session routing."""
-    return abs(hash(mid)) % (10**15)
+    """Convert a chat MID to a process-stable int for session routing.
+
+    Python's built-in ``hash()`` is salted per process, so the old version
+    created a new OMP session directory after every restart. A digest keeps
+    one session per chat across restarts.
+    """
+    digest = hashlib.blake2b(mid.encode("utf-8"), digest_size=8).digest()
+    return int.from_bytes(digest, "big") % (10**15)
 
 
 def session_mid(event: TalkMessage) -> str:

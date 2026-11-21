@@ -20,6 +20,7 @@ class FakeOmpClient:
         self.prompts: list[str] = []
         self.images: list[dict] | None = None
         self.stopped = False
+        self.aborted = False
 
     async def prompt(self, message: str, images=None) -> tuple[str, dict]:
         self.prompts.append(message)
@@ -33,6 +34,10 @@ class FakeOmpClient:
 
     async def get_session_stats(self) -> dict:
         return self.stats
+
+    async def abort(self) -> dict:
+        self.aborted = True
+        return {}
 
     async def stop(self) -> None:
         self.stopped = True
@@ -406,3 +411,19 @@ def test_build_command_uses_always_ask_and_no_session() -> None:
     assert "always-ask" in cmd
     assert "--no-session" in cmd
     assert "--no-ui" not in cmd
+
+
+async def test_no_reply_aborts_before_follow_up_model_call() -> None:
+    client = FakeOmpClient(
+        [
+            {"type": "tool_execution_start", "tool_call_id": "t1", "tool_name": "no_reply", "args": {}},
+            {"type": "message_update", "assistantMessageEvent": {"type": "text_delta", "delta": "discard me"}},
+            {"type": "agent_end", "isTerminal": True},
+        ]
+    )
+    service = _service_with(client)
+
+    result = await service.reply(1, "hi")
+
+    assert result == ""
+    assert client.aborted is True

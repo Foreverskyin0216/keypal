@@ -21,7 +21,11 @@ from keypal.channels.line.handlers.common import (
     session_mid,
 )
 from keypal.channels.line.images import render_catalog
-from keypal.channels.line.inbound_cache import format_recent_prefix
+from keypal.channels.line.inbound_cache import (
+    format_recent_prefix,
+    last_agent_message_id,
+    mark_agent_message,
+)
 from keypal.channels.line.mentions import resolve_talk_sender_name
 from keypal.channels.line.profile import get_or_create_talk_profile_async, profile_prefix
 from keypal.channels.line.reply_gate import should_reply
@@ -145,7 +149,15 @@ async def handle_talk_message(event: TalkMessage) -> None:
     )
     image_catalog = await asyncio.to_thread(render_catalog)
 
-    recent_prefix = "" if event.to_type == 0 else format_recent_prefix(event.to_mid, exclude_message_id=event.id)
+    recent_prefix = (
+        ""
+        if event.to_type == 0
+        else format_recent_prefix(
+            event.to_mid,
+            exclude_message_id=event.id,
+            since_message_id=last_agent_message_id(event.to_mid),
+        )
+    )
     full_text = build_prompt(
         rhythm_text=rhythm_text,
         image_catalog=image_catalog,
@@ -186,3 +198,6 @@ async def handle_talk_message(event: TalkMessage) -> None:
             logger.info("LINE talk no final text for %s", event.to_mid[:16])
     except Exception:
         logger.exception("Failed to process LINE message from %s", from_mid)
+    finally:
+        if event.to_type != 0:
+            mark_agent_message(event.to_mid, event.id)

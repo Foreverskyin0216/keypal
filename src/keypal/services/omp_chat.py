@@ -69,6 +69,17 @@ def _normalize_tools(tools: list[str] | None) -> list[str] | None:
     return normalized
 
 
+def _session_dir(prefix: str, user_id: int) -> Path:
+    """Return the stable session dir, reusing the largest legacy dir if needed."""
+    stable = OMP_SESSION_ROOT / f"{prefix}-{user_id}"
+    if stable.exists():
+        return stable
+    candidates = [path for path in OMP_SESSION_ROOT.glob(f"{prefix}-*") if path.is_dir()]
+    if candidates:
+        return max(candidates, key=lambda path: max((f.stat().st_size for f in path.glob("*.jsonl")), default=0))
+    return stable
+
+
 def _encode_images(attachments: list[tuple[bytes, str]] | None) -> list[dict[str, Any]] | None:
     if not attachments:
         return None
@@ -211,7 +222,7 @@ class OmpChatService:
         await client.start()
 
         safe_prefix = _SESSION_SAFE.sub("_", self._session_prefix).strip("._-") or "chat"
-        session_dir = OMP_SESSION_ROOT / f"{safe_prefix}-{user_id}"
+        session_dir = _session_dir(safe_prefix, user_id)
         session_dir.mkdir(parents=True, exist_ok=True)
         try:
             opened = await client.open_session(str(session_dir))
@@ -261,6 +272,7 @@ class OmpChatService:
         accumulated = ""
         last_draft = 0.0
         tool_args: dict[str, dict[str, Any]] = {}
+        aborted_for_no_reply = False
 
         if ack.get("agentInvoked") is False:
             # Slash commands and other locally-handled prompts do not run the
@@ -283,6 +295,8 @@ class OmpChatService:
             event_type = event.get("type")
 
             if event_type == "message_update":
+                if aborted_for_no_reply:
+                    continue
                 message = event.get("message")
                 if isinstance(message, dict) and message.get("role") != "assistant":
                     continue
@@ -297,6 +311,8 @@ class OmpChatService:
                                 await on_draft(accumulated)
 
             elif event_type == "message_end":
+                if aborted_for_no_reply:
+                    continue
                 message = event.get("message")
                 if isinstance(message, dict) and message.get("role") == "assistant":
                     final = _message_text(message)
@@ -316,6 +332,11 @@ class OmpChatService:
                     detail = json.dumps(args, ensure_ascii=False) if isinstance(args, dict) else ""
                     with contextlib.suppress(Exception):
                         await on_status(tool_status(tool_name, detail))
+                if tool_name == "no_reply" and not aborted_for_no_reply:
+                    aborted_for_no_reply = True
+                    logger.info("OMP no_reply: aborting turn before the follow-up model call")
+                    with contextlib.suppress(Exception):
+                        await client.abort()
 
             elif event_type == "tool_execution_end":
                 tool_name = str(event.get("toolName") or event.get("tool_name") or "")
@@ -342,6 +363,8 @@ class OmpChatService:
                 await self._handle_ui_request(user_id, event, client)
 
         await self._record_usage(user_id, client)
+        if aborted_for_no_reply:
+            return ""
         return accumulated.strip()
 
     async def _handle_ui_request(self, user_id: int, request: dict[str, Any], client: OmpRpcClient) -> None:

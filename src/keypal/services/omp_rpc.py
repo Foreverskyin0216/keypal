@@ -447,6 +447,11 @@ class OmpRpcClient:
         _, data = await self._send("new_session")
         return data
 
+    async def abort(self) -> dict[str, Any]:
+        """Abort the active agent turn without killing the RPC process."""
+        _, data = await self._send("abort")
+        return data
+
     async def open_session(self, session_dir: str) -> dict[str, Any]:
         """Resume the newest session in a stable per-chat directory."""
         _, data = await self._send("open_session", sessionDir=session_dir)

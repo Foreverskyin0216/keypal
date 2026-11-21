@@ -27,6 +27,10 @@ _TTL_SECONDS = 60 * 60
 # {chat_id: deque[InboundRecord]}; deque is FIFO with maxlen so capacity
 # eviction is automatic. TTL eviction happens at lookup time.
 _CACHE: dict[str, deque[InboundRecord]] = defaultdict(lambda: deque(maxlen=_MAX_PER_CHAT))
+# Last message id that triggered a completed agent turn, per chat. The next
+# prompt only needs messages after this point; the agent session already has
+# the older context.
+_LAST_AGENT_MESSAGE: dict[str, str] = {}
 
 
 @dataclass(frozen=True)
@@ -66,6 +70,17 @@ def lookup(chat_id: str, message_id: str) -> InboundRecord | None:
     return None
 
 
+def mark_agent_message(chat_id: str, message_id: str) -> None:
+    """Remember the last message that completed an agent turn."""
+    if chat_id and message_id:
+        _LAST_AGENT_MESSAGE[chat_id] = message_id
+
+
+def last_agent_message_id(chat_id: str) -> str:
+    """Return the last completed agent-turn message id for a chat."""
+    return _LAST_AGENT_MESSAGE.get(chat_id, "")
+
+
 def recent_for_chat(chat_id: str, limit: int = 20) -> list[InboundRecord]:
     """Return up to `limit` most-recent fresh records (oldest first, newest last).
 
@@ -93,6 +108,7 @@ def format_recent_prefix(
     *,
     exclude_message_id: str = "",
     limit: int = _DEFAULT_RECENT_LIMIT,
+    since_message_id: str = "",
 ) -> str:
     """Render recent chat history as a prompt prefix block.
 
@@ -102,7 +118,11 @@ def format_recent_prefix(
     duplicating it with the actual prompt body. Returns "" when there's no
     useful history to show.
     """
-    rows = recent_for_chat(chat_id, limit=limit + 1)  # +1 for likely-excluded triggering msg
+    rows = recent_for_chat(chat_id, limit=_MAX_PER_CHAT if since_message_id else limit + 1)
+    if since_message_id:
+        ids = [record.message_id for record in rows]
+        if since_message_id in ids:
+            rows = rows[ids.index(since_message_id) + 1 :]
     lines: list[str] = []
     for r in rows:
         if exclude_message_id and r.message_id == exclude_message_id:
@@ -139,3 +159,4 @@ def format_recent_prefix(
 def _reset_for_tests() -> None:
     """Clear all cached records. Test helper only."""
     _CACHE.clear()
+    _LAST_AGENT_MESSAGE.clear()

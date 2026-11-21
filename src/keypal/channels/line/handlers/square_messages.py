@@ -19,7 +19,11 @@ from keypal.channels.line.handlers.common import (
     send_reply,
 )
 from keypal.channels.line.images import render_catalog
-from keypal.channels.line.inbound_cache import format_recent_prefix
+from keypal.channels.line.inbound_cache import (
+    format_recent_prefix,
+    last_agent_message_id,
+    mark_agent_message,
+)
 from keypal.channels.line.profile import get_or_create_square_profile_async, profile_prefix
 from keypal.channels.line.reply_gate import should_reply
 from keypal.config import settings
@@ -112,7 +116,11 @@ async def handle_square_message(event: SquareMessage) -> None:
     )
     image_catalog = await asyncio.to_thread(render_catalog)
 
-    recent_prefix = format_recent_prefix(square_chat_mid, exclude_message_id=event.id)
+    recent_prefix = format_recent_prefix(
+        square_chat_mid,
+        exclude_message_id=event.id,
+        since_message_id=last_agent_message_id(square_chat_mid),
+    )
     full_text = build_prompt(
         rhythm_text=rhythm_text,
         image_catalog=image_catalog,
@@ -153,3 +161,5 @@ async def handle_square_message(event: SquareMessage) -> None:
             logger.info("LINE square no final text for %s", square_chat_mid[:16])
     except Exception:
         logger.exception("Failed to process LINE square message from %s", from_mid)
+    finally:
+        mark_agent_message(square_chat_mid, event.id)

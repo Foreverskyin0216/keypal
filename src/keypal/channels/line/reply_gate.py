@@ -44,9 +44,9 @@ async def should_reply(
 ) -> bool:
     """Return whether the main agent should handle this message.
 
-    An explicit @mention always passes. A quoted/replied message also passes
-    directly, so follow-ups do not get lost to triage. Other non-direct
-    messages go through the triage model, whose prompt defaults to silence.
+    An explicit @mention always passes. Everything else in a group/Square,
+    including quoted replies, goes through the triage model. The quote text is
+    supplied as context; it is a positive signal, not an automatic yes.
     """
     if is_my_message or content_type not in (0, 1):
         return False
@@ -69,11 +69,7 @@ async def should_reply(
         logger.info("[Gate] chat=%s reply=True reason=mention", chat_id)
         return True
 
-    if quote_prefix.strip():
-        logger.info("[Gate] chat=%s reply=True reason=quote", chat_id)
-        return True
-
-    if content_type == 1:
+    if content_type == 1 and not quote_prefix.strip():
         logger.info("[Gate] chat=%s reply=False reason=unquoted_image", chat_id)
         return False
 
