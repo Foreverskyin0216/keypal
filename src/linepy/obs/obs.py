@@ -1,10 +1,13 @@
 """Object storage service for media upload/download."""
 
+import hmac
 import json
 from base64 import b64decode, b64encode
 from typing import TYPE_CHECKING, Literal
 
 from Crypto.Cipher import AES
+from Crypto.Hash import SHA256
+from Crypto.Protocol.KDF import HKDF
 from Crypto.Random import get_random_bytes
 
 from ..thrift import write_struct
@@ -13,6 +16,30 @@ if TYPE_CHECKING:
     from ..client.base_client import BaseClient
 
 ObjType = Literal["image", "gif", "video", "audio", "file"]
+
+
+def decrypt_e2ee_media(encrypted_data: bytes, key_material: bytes) -> bytes:
+    """Decrypt LINE E2EE media (HKDF-SHA256 + AES-CTR + HMAC-SHA256)."""
+    derived = HKDF(key_material, 76, b"", SHA256, context=b"FileEncryption")
+    enc_key = derived[:32]
+    mac_key = derived[32:64]
+    nonce = derived[64:76] + b"\x00" * 4
+
+    if len(encrypted_data) < 32:
+        raise ValueError("E2EE media is too short to contain an HMAC")
+    ciphertext = encrypted_data[:-32]
+    signature = encrypted_data[-32:]
+    expected = hmac.new(mac_key, ciphertext, "sha256").digest()
+    if not hmac.compare_digest(signature, expected):
+        raise ValueError("E2EE media HMAC verification failed")
+
+    cipher = AES.new(
+        enc_key,
+        AES.MODE_CTR,
+        nonce=nonce[:12],
+        initial_value=int.from_bytes(nonce[12:], "big"),
+    )
+    return cipher.decrypt(ciphertext)
 
 
 class OBS:
@@ -461,15 +488,7 @@ class OBS:
             return None
 
         key_material = b64decode(key_material_b64)
-
-        # Decrypt file data
-        nonce = encrypted_data[:16]
-        ciphertext = encrypted_data[16:-16]
-        tag = encrypted_data[-16:]
-
-        aes_key = key_material[:16]
-        cipher = AES.new(aes_key, AES.MODE_GCM, nonce=nonce[:12])
-        decrypted_data = cipher.decrypt_and_verify(ciphertext, tag)
+        decrypted_data = decrypt_e2ee_media(encrypted_data, key_material)
 
         filename = meta_info.get("fileName", content_metadata.get("FILE_NAME", "file"))
 

@@ -64,3 +64,30 @@ async def test_talk_image_uses_talk_reqseq_path() -> None:
     params = json.loads(base64.b64decode(call["headers"]["x-obs-params"]))
     assert params["oid"] == "reqseq"
     assert params["tomid"] == "c_group"
+
+
+def test_e2ee_media_decrypts_hkdf_aes_ctr_hmac() -> None:
+    import hmac
+
+    from Crypto.Cipher import AES
+    from Crypto.Hash import SHA256
+    from Crypto.Protocol.KDF import HKDF
+
+    from linepy.obs.obs import decrypt_e2ee_media
+
+    key_material = bytes(range(32))
+    plaintext = b"secret media payload"
+    derived = HKDF(key_material, 76, b"", SHA256, context=b"FileEncryption")
+    enc_key = derived[:32]
+    mac_key = derived[32:64]
+    nonce = derived[64:76] + b"\0" * 4
+    cipher = AES.new(
+        enc_key,
+        AES.MODE_CTR,
+        nonce=nonce[:12],
+        initial_value=int.from_bytes(nonce[12:], "big"),
+    )
+    ciphertext = cipher.encrypt(plaintext)
+    signature = hmac.new(mac_key, ciphertext, "sha256").digest()
+
+    assert decrypt_e2ee_media(ciphertext + signature, key_material) == plaintext

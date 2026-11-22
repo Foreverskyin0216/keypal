@@ -1088,12 +1088,27 @@ class E2EE:
             # MAC check failed - possibly stale cached key
             if "MAC check failed" in str(e) and from_ != my_mid and to_type not in ("USER", 0):
                 logger.debug("[E2EE.decrypt] MAC check failed, retrying with fresh key")
-                # Clear cache and retry
+                # Clear both sender and group-key caches. Another member can
+                # rotate the group key while the server keeps the same
+                # groupKeyId, leaving a stale local private key.
                 sender_pub = await self.get_e2ee_local_public_key(from_, sender_key_id, skip_cache=True)
                 if isinstance(sender_pub, bytes):
                     pub_key = sender_pub
                 else:
                     pub_key = b64decode(sender_pub.get("pubKey", ""))
+
+                if to_type not in ("USER", 0):
+                    await self.client.storage.delete(f"e2eeGroupKeys:{to}:{receiver_key_id}")
+                    legacy = await self.client.storage.get(f"e2eeGroupKeys:{to}")
+                    if legacy:
+                        try:
+                            if str(json.loads(legacy).get("keyId")) == str(receiver_key_id):
+                                await self.client.storage.delete(f"e2eeGroupKeys:{to}")
+                        except (TypeError, ValueError, json.JSONDecodeError):
+                            pass
+                    fresh_group = await self.get_e2ee_local_public_key(to, receiver_key_id)
+                    if isinstance(fresh_group, dict):
+                        priv_key = b64decode(fresh_group["privKey"])
 
                 try:
                     decrypted = self._decrypt_e2ee_message_v2(
