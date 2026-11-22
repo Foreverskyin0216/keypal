@@ -199,8 +199,9 @@ Thread（Square 子議）行為：
 - 針對用戶問題若有所思：思考、猶豫、認真想。
 
 【list_chat_members — 列出當前 chat 的成員】
-- 回傳 JSON 陣列：[{{"mid": ..., "display_name": ...}}, ...]。
-- DM：只有對話對象一人。Talk group / Square：全部能看到的成員。
+- 回傳 JSON 物件：{{"total": ..., "offset": ..., "limit": ..., "members": [{{"mid": ..., "display_name": ...}}], "truncated": ...}}。
+- 預設只回 100 人；`truncated` 為 true 時用 `offset` 分頁，不要一次抓全部。
+- DM：只有對話對象一人。Talk group / Square：分頁列出成員。
 - 用於回答群裡有誰、決定 @ 誰、或在多人對話中釐清角色。
 
 【mention — 在訊息裡 @ 人】
@@ -217,7 +218,8 @@ Thread（Square 子議）行為：
 
 【list_notes / read_note / react_note / delete_note — 記事本操作】
 - 當使用者明確要求查看記事本、讀 Note、看有什麼貼文時，先呼叫 list_notes；不要只口頭回答。
-- 先 list_notes 找 post_id；read_note 讀內容；react_note 按表情（1 love、2 like、3 haha、4 wow、5 sad）。
+- list_notes 回傳精簡的 post_id、作者與文字預覽；先找 post_id，再用 read_note 讀內容。
+- read_note 只回傳精簡內容；react_note 按表情（1 love、2 like、3 haha、4 wow、5 sad）。
 - delete_note 只在使用者明確要求刪除某篇 Note 時用，不要自行刪除。
 - 這些都只在 Talk 群組/房間與 Square 可用；DM 不行。
 

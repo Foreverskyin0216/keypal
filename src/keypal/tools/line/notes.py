@@ -10,6 +10,10 @@ from keypal.tools.line.common import _error, _is_square, _line_ctx, _ok
 
 logger = logging.getLogger(__name__)
 
+_NOTE_LIST_LIMIT = 20
+_NOTE_TEXT_CAP = 400
+_NOTE_READ_CAP = 6000
+
 _NOTE_LIKE_TYPES = {
     1: "1001",  # love
     2: "1003",  # like / good
@@ -73,6 +77,46 @@ async def _create_note(args: dict) -> dict:
     return _ok(f"Created note in {home_id}{suffix}.")
 
 
+def _compact_note_list(result: object) -> list[dict[str, str]]:
+    data = result.get("result") if isinstance(result, dict) else result
+    feeds = data.get("feeds") if isinstance(data, dict) else []
+    notes: list[dict[str, str]] = []
+    for feed in feeds if isinstance(feeds, list) else []:
+        if not isinstance(feed, dict):
+            continue
+        post = feed.get("post") if isinstance(feed.get("post"), dict) else {}
+        info = post.get("postInfo") if isinstance(post.get("postInfo"), dict) else {}
+        user = post.get("userInfo") if isinstance(post.get("userInfo"), dict) else {}
+        contents = post.get("contents") if isinstance(post.get("contents"), dict) else {}
+        text = str(contents.get("text") or "").strip()
+        notes.append(
+            {
+                "post_id": str(info.get("postId") or info.get("id") or ""),
+                "author": str(user.get("nickname") or ""),
+                "text": text[:_NOTE_TEXT_CAP],
+            }
+        )
+        if len(notes) >= _NOTE_LIST_LIMIT:
+            break
+    return notes
+
+
+def _compact_note(result: object) -> dict[str, str]:
+    data = result.get("result") if isinstance(result, dict) else result
+    if not isinstance(data, dict):
+        return {"text": str(result)[:_NOTE_READ_CAP]}
+    post = data.get("post") if isinstance(data.get("post"), dict) else data
+    info = post.get("postInfo") if isinstance(post.get("postInfo"), dict) else post
+    user = post.get("userInfo") if isinstance(post.get("userInfo"), dict) else {}
+    contents = post.get("contents") if isinstance(post.get("contents"), dict) else post
+    text = str(contents.get("text") or "").strip()
+    return {
+        "post_id": str(info.get("postId") or info.get("id") or ""),
+        "author": str(user.get("nickname") or ""),
+        "text": text[:_NOTE_READ_CAP],
+    }
+
+
 async def _list_notes(args: dict) -> dict:
     error, client, home_id = await _resolve_note_target()
     if error is not None:
@@ -83,7 +127,8 @@ async def _list_notes(args: dict) -> dict:
     except Exception as e:
         logger.exception("list_notes failed for %s", home_id)
         return _error(f"list_notes failed: {e}")
-    return _ok(json.dumps(result, ensure_ascii=False))
+    notes = _compact_note_list(result)
+    return _ok(json.dumps({"notes": notes, "truncated": len(notes) >= _NOTE_LIST_LIMIT}, ensure_ascii=False))
 
 
 async def _read_note(args: dict) -> dict:
@@ -99,7 +144,7 @@ async def _read_note(args: dict) -> dict:
     except Exception as e:
         logger.exception("read_note failed for %s/%s", home_id, post_id)
         return _error(f"read_note failed: {e}")
-    return _ok(json.dumps(result, ensure_ascii=False))
+    return _ok(json.dumps(_compact_note(result), ensure_ascii=False))
 
 
 async def _react_note(args: dict) -> dict:

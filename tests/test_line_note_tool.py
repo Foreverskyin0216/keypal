@@ -137,7 +137,7 @@ async def test_read_note_group() -> None:
 
     assert result.get("is_error") is None
     event._client.base.timeline.get_note_post.assert_awaited_once_with("c_group", "p1")
-    assert "postId" in result["content"][0]["text"]
+    assert "post_id" in result["content"][0]["text"]
 
 
 async def test_react_note_maps_reaction_type() -> None:

@@ -190,7 +190,7 @@ async def test_list_members_talk_group_extracts_int_keys():
         result = await _call(_list_chat_members, {})
     assert result.get("is_error") is None
     parsed = json.loads(result["content"][0]["text"])
-    assert parsed == [
+    assert parsed["members"] == [
         {"mid": "u_alice", "display_name": "Alice"},
         {"mid": "u_bob", "display_name": "Bob"},
     ]
@@ -208,7 +208,7 @@ async def test_list_members_talk_group_extracts_string_keys():
     with bind(_line(event)):
         result = await _call(_list_chat_members, {})
     parsed = json.loads(result["content"][0]["text"])
-    assert parsed == [{"mid": "u_alice", "display_name": "Alice"}]
+    assert parsed["members"] == [{"mid": "u_alice", "display_name": "Alice"}]
 
 
 async def test_list_members_talk_dm_returns_partner():
@@ -217,7 +217,7 @@ async def test_list_members_talk_dm_returns_partner():
     with bind(_line(event)):
         result = await _call(_list_chat_members, {})
     parsed = json.loads(result["content"][0]["text"])
-    assert parsed == [{"mid": "u_alice", "display_name": "Alice"}]
+    assert parsed["members"] == [{"mid": "u_alice", "display_name": "Alice"}]
 
 
 async def test_list_members_square_extracts():
@@ -233,7 +233,7 @@ async def test_list_members_square_extracts():
     with bind(_line(event)):
         result = await _call(_list_chat_members, {})
     parsed = json.loads(result["content"][0]["text"])
-    assert parsed == [
+    assert parsed["members"] == [
         {"mid": "p_a", "display_name": "PA"},
         {"mid": "p_b", "display_name": "PB"},
     ]
@@ -268,7 +268,7 @@ async def test_list_members_talk_group_extra_shape():
         result = await _call(_list_chat_members, {})
 
     parsed = json.loads(result["content"][0]["text"])
-    assert parsed == [
+    assert parsed["members"] == [
         {"mid": "u_alice", "display_name": "Alice"},
         {"mid": "u_bob", "display_name": "Bob"},
     ]
@@ -282,4 +282,4 @@ async def test_list_members_talk_group_reads_contact_field_22():
         result = await _call(_list_chat_members, {})
 
     parsed = json.loads(result["content"][0]["text"])
-    assert parsed == [{"mid": "u_alice", "display_name": "Alice"}]
+    assert parsed["members"] == [{"mid": "u_alice", "display_name": "Alice"}]

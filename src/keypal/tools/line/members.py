@@ -47,6 +47,18 @@ def _talk_member_list(chat: dict) -> list[dict[str, str]]:
     return [{"mid": str(mid), "display_name": ""} for mid in mids if mid]
 
 
+_DEFAULT_MEMBER_LIMIT = 100
+_MAX_MEMBER_LIMIT = 200
+
+
+def _int_arg(args: dict, name: str, default: int, *, low: int, high: int) -> int:
+    try:
+        value = int(args.get(name, default))
+    except (TypeError, ValueError):
+        value = default
+    return max(low, min(high, value))
+
+
 async def _list_chat_members(args: dict) -> dict:
     ctx = _line_ctx()
     if isinstance(ctx, dict):
@@ -101,4 +113,14 @@ async def _list_chat_members(args: dict) -> dict:
             [member["mid"] for member in members],
         )
 
-    return _ok(json.dumps(members, ensure_ascii=False))
+    limit = _int_arg(args, "limit", _DEFAULT_MEMBER_LIMIT, low=1, high=_MAX_MEMBER_LIMIT)
+    offset = _int_arg(args, "offset", 0, low=0, high=max(0, len(members)))
+    page = members[offset : offset + limit]
+    payload = {
+        "total": len(members),
+        "offset": offset,
+        "limit": limit,
+        "members": page,
+        "truncated": offset + len(page) < len(members),
+    }
+    return _ok(json.dumps(payload, ensure_ascii=False))

@@ -166,7 +166,7 @@ KEYPAL_LINE_TOOL_SPECS: tuple[LineToolSpec, ...] = (
             "List Note posts in the current Talk group/room or Square. Use this "
             "first when the user asks what is in the chat's Note or when you need "
             "a post_id for read_note / react_note / delete_note. DMs are not "
-            "supported. Returns the raw Note list JSON. LINE-only."
+            "supported. Returns compact notes (post_id, author, text preview). LINE-only."
         ),
         parameters={},
         handler=_list_notes,
@@ -176,7 +176,7 @@ KEYPAL_LINE_TOOL_SPECS: tuple[LineToolSpec, ...] = (
         description=(
             "Read one Note post in the current Talk group/room or Square by "
             "post_id. Use list_notes first if you do not know the id. DMs are not "
-            "supported. Returns the raw Note JSON. LINE-only."
+            "supported. Returns compact note content. LINE-only."
         ),
         parameters={"post_id": str},
         handler=_read_note,
@@ -207,13 +207,13 @@ KEYPAL_LINE_TOOL_SPECS: tuple[LineToolSpec, ...] = (
     LineToolSpec(
         name="list_chat_members",
         description=(
-            "List the participants in the current chat as JSON: "
-            '[{"mid": ..., "display_name": ...}, ...]. '
-            "Talk DM returns the single conversation partner. Talk groups/rooms "
-            "and Squares return all visible members. Use to address someone by "
-            "name or to check who's around before sending a follow-up. LINE-only."
+            "List participants in the current chat as JSON: "
+            '{"total": N, "offset": N, "limit": N, "members": '
+            '[{"mid": ..., "display_name": ...}], "truncated": bool}. '
+            "Defaults to 100 members; use limit/offset to page when truncated. "
+            "Talk DM returns the single conversation partner. LINE-only."
         ),
-        parameters={},
+        parameters={"limit": int, "offset": int},
         handler=_list_chat_members,
     ),
     LineToolSpec(
