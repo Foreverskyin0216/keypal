@@ -83,6 +83,10 @@ async def should_reply(
         logger.info("[Gate] chat=%s reply=True reason=quote_bot", chat_id)
         return True
 
+    if "[Replied-to sticker" in quote_prefix:
+        logger.info("[Gate] chat=%s reply=True reason=quote_sticker", chat_id)
+        return True
+
     if content_type == 1 and not quote_prefix.strip():
         logger.info("[Gate] chat=%s reply=False reason=unquoted_image", chat_id)
         return False

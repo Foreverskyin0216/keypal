@@ -7,6 +7,8 @@ import logging
 import time
 from typing import TYPE_CHECKING, Any
 
+import httpx
+
 from keypal.channels.line import get_client, pick_chat_service
 from keypal.channels.line.inbound_cache import InboundRecord, lookup, record_inbound
 from keypal.channels.line.mentions import build_mention_metadata, resolve_talk_sender_name
@@ -20,6 +22,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
+_STICKER_URL = "https://stickershop.line-scdn.net/stickershop/v1/sticker/{sticker_id}/android/sticker.png"
 RESET_COMMANDS = {"/reset", "重置對話", "重新開始"}
 RESET_REPLY = "好，前面的都忘了 :) 重新開始吧"
 
@@ -86,6 +89,20 @@ def record_inbound_event(
     )
 
 
+async def _download_sticker(sticker_id: str) -> bytes:
+    """Download a LINE sticker PNG by sticker id; return empty on failure."""
+    if not sticker_id:
+        return b""
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as http:
+            response = await http.get(_STICKER_URL.format(sticker_id=sticker_id))
+            response.raise_for_status()
+            return response.content
+    except Exception:
+        logger.debug("Failed to download sticker %s", sticker_id, exc_info=True)
+        return b""
+
+
 async def resolve_quote(
     related_message_id: str | None,
     chat_id: str,
@@ -107,6 +124,7 @@ async def resolve_quote(
         sender = (quoted.sender_display_name or "").strip() or quoted.sender_mid
         content_type = quoted.content_type
         text = quoted.text
+        metadata = quoted.content_metadata or {}
         message_id = quoted.message_id
         is_square = quoted.is_square
     else:
@@ -119,6 +137,7 @@ async def resolve_quote(
         sender = str(getattr(message, "sender_display_name", "") or "").strip() or str(message.from_mid)
         content_type = message.content_type
         text = message.text
+        metadata = getattr(message, "content_metadata", {}) or {}
         message_id = message.id
 
     if not is_square and message is not None and sender == str(message.from_mid):
@@ -166,6 +185,13 @@ async def resolve_quote(
             )
             return f"[Replied-to image from {sender}, too large to attach]\n\n", []
         return f"[Replied-to image from {sender}]\n\n", [(data, "image/jpeg")]
+
+    if content_type == 7:
+        sticker_id = str(metadata.get("STKID") or metadata.get("stickerId") or "")
+        data = await _download_sticker(sticker_id)
+        if data and len(data) <= MAX_IMAGE_BYTES:
+            return f"[Replied-to sticker from {sender}]\n\n", [(data, "image/png")]
+        return f"[Replied-to sticker from {sender}]\n\n", []
 
     type_name = {2: "video", 3: "audio", 14: "file"}.get(content_type, "media")
     return f"[Replied-to {type_name} from {sender}]\n\n", []

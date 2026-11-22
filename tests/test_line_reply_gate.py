@@ -204,3 +204,23 @@ async def test_quote_of_bot_passes_without_triage(monkeypatch) -> None:
 
     assert result is True
     assert fake.calls == []
+
+
+async def test_quoted_sticker_passes_without_triage(monkeypatch) -> None:
+    fake = _FakeTriage(False)
+    monkeypatch.setattr(reply_gate, "_triage", fake)
+    monkeypatch.setattr(settings, "profile_policy_group", "balanced")
+
+    result = await should_reply(**_kwargs(_profile(), quote_prefix="[Replied-to sticker from Alice]\n\n"))
+
+    assert result is True
+    assert fake.calls == []
+
+
+async def test_primary_sticker_never_replies(monkeypatch) -> None:
+    fake = _FakeTriage(True)
+    monkeypatch.setattr(reply_gate, "_triage", fake)
+    monkeypatch.setattr(settings, "profile_policy_group", "balanced")
+
+    assert await should_reply(**_kwargs(_profile(), content_type=7, text="")) is False
+    assert fake.calls == []

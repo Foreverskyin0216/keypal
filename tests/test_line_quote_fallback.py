@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 from keypal.channels.line import inbound_cache
 from keypal.channels.line.handlers import common
@@ -220,3 +221,26 @@ async def test_fetch_message_pages_back_for_square_quotes() -> None:
     assert message.id == "msg-1"
     assert client.base.square.calls[0][0] == 1
     assert client.base.square.calls[1][0] == 2
+
+
+async def test_resolve_quote_attaches_sticker_image(monkeypatch) -> None:
+    inbound_cache._CACHE.clear()
+    inbound_cache.record_inbound(
+        "c_chat",
+        inbound_cache.InboundRecord(
+            message_id="stk-1",
+            sender_mid="u_alice",
+            content_type=7,
+            text="",
+            content_metadata={"STKID": "11721233", "STKPKGID": "1289247"},
+            is_square=False,
+            received_at=float("inf"),
+            sender_display_name="Alice",
+        ),
+    )
+    monkeypatch.setattr(common, "_download_sticker", AsyncMock(return_value=b"\x89PNGsticker"))
+
+    prefix, attachments = await common.resolve_quote("stk-1", "c_chat")
+
+    assert prefix == "[Replied-to sticker from Alice]\n\n"
+    assert attachments == [(b"\x89PNGsticker", "image/png")]
