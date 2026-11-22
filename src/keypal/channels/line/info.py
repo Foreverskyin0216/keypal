@@ -20,7 +20,6 @@ from keypal.services.outbox import get_outbox
 logger = logging.getLogger(__name__)
 
 LOG_PATH = Path.home() / "logs" / "keypal" / "line.log"
-CRON_REGISTRY = Path.home() / "schedules" / "registry.json"
 MAX_SCHEDULE_LINES = 12
 
 
@@ -140,20 +139,6 @@ def _collect_logs(today: str) -> dict[str, int]:
     }
 
 
-def _collect_cron() -> list[dict[str, Any]]:
-    try:
-        data = json.loads(CRON_REGISTRY.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return []
-    if not isinstance(data, dict):
-        return []
-    rows: list[dict[str, Any]] = []
-    for name, value in data.items():
-        if isinstance(value, dict):
-            rows.append({"name": str(name), **value})
-    return rows
-
-
 def _percent(numerator: float, denominator: float) -> float:
     return (numerator / denominator * 100.0) if denominator else 0.0
 
@@ -170,8 +155,7 @@ async def build_info_text(chat_id: str, profile: ChatProfile) -> str:
     state = await emotion.get_state_async(profile.facts.chat_id, rhythm=rhythm, now=now)
     omp = await asyncio.to_thread(_collect_omp_today, today, tz)
     logs = await asyncio.to_thread(_collect_logs, today)
-    pending = await get_outbox().list(status="pending", limit=MAX_SCHEDULE_LINES)
-    cron = await asyncio.to_thread(_collect_cron)
+    pending = await get_outbox().list(chat_id=chat_id, status="pending", limit=MAX_SCHEDULE_LINES)
 
     lines: list[str] = [f"{settings.line_bot_name}今日資訊 {today}", "行程"]
     if rhythm is not None and rhythm.blocks:
@@ -205,11 +189,7 @@ async def build_info_text(chat_id: str, profile: ChatProfile) -> str:
     schedule_lines = 0
     for item in pending:
         preview = " ".join(item.payload.split())[:40]
-        chat_label = "" if item.chat_id == chat_id else f"{item.chat_id[:8]} "
-        lines.append(f"・{chat_label}{_format_time(item.due_at, tz)} {item.recurrence} {item.kind} {preview}")
-        schedule_lines += 1
-    for item in cron[: max(0, MAX_SCHEDULE_LINES - schedule_lines)]:
-        lines.append(f"・cron {item.get('cron', '')} {item.get('name', '')}")
+        lines.append(f"・{_format_time(item.due_at, tz)} {item.recurrence} {item.kind} {preview}")
         schedule_lines += 1
     if schedule_lines == 0:
         lines.append("・無")

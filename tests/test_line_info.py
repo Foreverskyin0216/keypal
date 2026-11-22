@@ -56,15 +56,21 @@ async def test_build_info_text_is_plain_bullets(monkeypatch) -> None:
         "_collect_logs",
         lambda today: {"errors": 1, "warnings": 3, "triage_true": 2, "triage_false": 8},
     )
-    monkeypatch.setattr(info, "_collect_cron", lambda: [])
 
     class _Outbox:
+        def __init__(self):
+            self.calls = []
+
         async def list(self, **kwargs):
+            self.calls.append(kwargs)
             return []
 
-    monkeypatch.setattr(info, "get_outbox", lambda: _Outbox())
+    outbox = _Outbox()
+    monkeypatch.setattr(info, "get_outbox", lambda: outbox)
 
     text = await info.build_info_text("c_group", _profile())
+
+    assert outbox.calls[0]["chat_id"] == "c_group"
 
     assert "芊鈴今日資訊" in text
     assert "・08:00 早餐（high）" in text
