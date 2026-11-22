@@ -61,6 +61,15 @@ async def handle_square_message(event: SquareMessage) -> None:
     chat_profile.PROFILE_STORE.record_message(profile.facts.chat_id)
 
     text = event.text or ""
+    from keypal.channels.line.info import build_info_text, is_info_command
+
+    if is_info_command(text, settings.line_bot_name, require_mention=True):
+        try:
+            await event.reply(text=await build_info_text(square_chat_mid, profile))
+        except Exception:
+            logger.exception("Failed to send /info report")
+        return
+
     if is_reset_command(text):
         try:
             is_my = await event.is_my_message()

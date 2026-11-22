@@ -89,6 +89,15 @@ async def handle_talk_message(event: TalkMessage) -> None:
     chat_profile.PROFILE_STORE.record_message(profile.facts.chat_id)
 
     text = event.text or ""
+    from keypal.channels.line.info import build_info_text, is_info_command
+
+    if is_info_command(text, settings.line_bot_name, require_mention=event.to_type != 0):
+        try:
+            await event.reply(await build_info_text(session_mid(event), profile))
+        except Exception:
+            logger.exception("Failed to send /info report")
+        return
+
     if is_reset_command(text):
         from keypal.channels.line import reset_chat_services
 
