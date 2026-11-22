@@ -199,21 +199,37 @@ class Client(TypedEventEmitter):
         message: TalkMessage | SquareMessage | None
 
         if is_square:
-            try:
-                result = await self.base.square.fetch_square_chat_events(chat_id, limit=100)
-            except Exception:
-                logger.exception("Square message fetch failed for chat %s", chat_id[:16])
-                return None
-            events = (result or {}).get(2) or (result or {}).get("events") or []
-            for event in events:
-                if not isinstance(event, dict):
-                    continue
-                raw, sender = self._extract_square_event_message(event)
-                if not raw:
-                    continue
-                message = SquareMessage(raw, self, sender, square_chat_mid_override=chat_id)
-                if str(message.id) == str(message_id):
-                    return message
+            # Start from the newest page, then walk backward with the sync
+            # token. Square quotes often point at messages older than the
+            # latest 100 events.
+            result = None
+            for _page in range(10):
+                try:
+                    if result is None:
+                        result = await self.base.square.fetch_square_chat_events(chat_id, limit=100, direction=1)
+                    else:
+                        token = result.get(3) or result.get("syncToken")
+                        if not token:
+                            break
+                        result = await self.base.square.fetch_square_chat_events(
+                            chat_id,
+                            sync_token=token,
+                            limit=100,
+                            direction=2,
+                        )
+                except Exception:
+                    logger.exception("Square message fetch failed for chat %s", chat_id[:16])
+                    return None
+                events = (result or {}).get(2) or (result or {}).get("events") or []
+                for event in events:
+                    if not isinstance(event, dict):
+                        continue
+                    raw, sender = self._extract_square_event_message(event)
+                    if not raw:
+                        continue
+                    message = SquareMessage(raw, self, sender, square_chat_mid_override=chat_id)
+                    if str(message.id) == str(message_id):
+                        return message
             return None
 
         try:

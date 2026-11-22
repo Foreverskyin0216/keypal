@@ -47,7 +47,14 @@ class _FakeTalkAPI:
 
 
 class _FakeSquareAPI:
-    async def fetch_square_chat_events(self, chat_id: str, limit: int = 100):
+    async def fetch_square_chat_events(
+        self,
+        chat_id: str,
+        limit: int = 100,
+        direction: int = 1,
+        sync_token: str | None = None,
+        **kwargs,
+    ):
         inner = {1: "u_alice", 2: chat_id, 4: "msg-1", 10: "hello from square", 15: 0}
         raw = {1: inner}
         event = {3: 0, 4: {1: {2: raw, 3: "Alice"}}}
@@ -193,3 +200,23 @@ async def test_resolve_quote_uses_e2ee_image_download(monkeypatch) -> None:
     assert prefix == "[Replied-to image from Alice]\n\n"
     assert attachments == [(b"\x89PNG\r\n\x1a\nimage", "image/jpeg")]
     assert client.calls == [("c_chat", "img-1", False)]
+
+
+class _PagedSquareAPI:
+    def __init__(self):
+        self.calls = []
+
+    async def fetch_square_chat_events(self, chat_id, limit=100, direction=1, sync_token=None, **kwargs):
+        self.calls.append((direction, sync_token))
+        inner = {1: "u_alice", 2: chat_id, 4: "msg-1" if direction == 2 else "msg-2", 10: "hello", 15: 0}
+        event = {3: 0, 4: {1: {2: {1: inner}, 3: "Alice"}}}
+        return {2: [event], 3: "next-token"}
+
+
+async def test_fetch_message_pages_back_for_square_quotes() -> None:
+    client = _bare_client(square=_PagedSquareAPI())
+    message = await client.fetch_message("s_chat", "msg-1", is_square=True)
+    assert message is not None
+    assert message.id == "msg-1"
+    assert client.base.square.calls[0][0] == 1
+    assert client.base.square.calls[1][0] == 2

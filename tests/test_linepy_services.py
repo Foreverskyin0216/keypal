@@ -242,3 +242,23 @@ async def test_decode_e2ee_key_v1_stores_every_keychain_generation() -> None:
     assert result["keyId"] == 7
     assert "e2eeKeys:7" in client.storage.data
     assert "e2eeKeys:9" in client.storage.data
+
+
+async def test_square_event_request_uses_correct_token_fields() -> None:
+    client = _FakeClient()
+    svc = SquareService(client)  # type: ignore[arg-type]
+
+    await svc.fetch_square_chat_events(
+        "s_chat",
+        sync_token="sync",
+        continuation_token="cont",
+        thread_mid="thread",
+        limit=50,
+        direction=2,
+    )
+
+    request_data = client.request.calls[0][0][0][0][2]
+    assert [11, 2, "s_chat"] in request_data
+    assert [11, 3, "sync"] in request_data
+    assert [11, 7, "cont"] in request_data
+    assert [11, 9, "thread"] in request_data

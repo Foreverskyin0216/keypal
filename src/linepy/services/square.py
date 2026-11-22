@@ -107,6 +107,7 @@ class SquareService:
         limit: int = 100,
         direction: int = 1,  # 1=FORWARD, 2=BACKWARD
         thread_mid: str | None = None,
+        continuation_token: str | None = None,
     ) -> dict:
         """Fetch Square chat events/messages."""
         request_data = [
@@ -115,9 +116,11 @@ class SquareService:
             [8, 5, direction],
         ]
         if sync_token:
-            request_data.append([11, 2, sync_token])
+            request_data.append([11, 3, sync_token])  # syncToken is field 3
+        if continuation_token:
+            request_data.append([11, 7, continuation_token])  # continuationToken is field 7
         if thread_mid:
-            request_data.append([11, 6, thread_mid])
+            request_data.append([11, 9, thread_mid])  # threadMid is field 9
 
         return await self.client.request.request(
             [[12, 1, request_data]],
