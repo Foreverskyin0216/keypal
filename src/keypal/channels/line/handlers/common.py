@@ -24,17 +24,13 @@ RESET_COMMANDS = {"/reset", "重置對話", "重新開始"}
 RESET_REPLY = "好，前面的都忘了 :) 重新開始吧"
 
 _DENIED_CACHE: set[str] = set()
-_WARNED_NO_WHITELIST = False
 
 
 def authorized(from_mid: str, *, label: str = "user") -> bool:
     """Whitelist check shared by Talk and Square."""
-    global _WARNED_NO_WHITELIST
     allowed = settings.allowed_line_user_mids
     if not allowed:
-        if not _WARNED_NO_WHITELIST:
-            _WARNED_NO_WHITELIST = True
-            logger.warning("ALLOWED_LINE_USERS is empty — LINE channel is open to everyone!")
+        logger.debug("ALLOWED_LINE_USERS is empty — LINE channel is open to everyone")
         return True
 
     if from_mid in allowed:

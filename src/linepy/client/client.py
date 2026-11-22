@@ -583,7 +583,13 @@ class Client(TypedEventEmitter):
                 if self._is_auth_error(e):
                     logger.warning(f"[Talk] Auth error detected: {e}")
                     if await self._try_refresh_and_recover():
-                        continue  # Token refreshed, retry immediately
+                        # A 410 means the server dropped our SYNC4 session.
+                        # Reusing the old revision keeps returning 410, so
+                        # force a fresh full sync after refreshing the token.
+                        revision = 0
+                        global_rev = 0
+                        individual_rev = 0
+                        continue
                     else:
                         logger.error("[Talk] Token refresh failed, stopping listener")
                         break

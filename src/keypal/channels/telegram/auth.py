@@ -10,17 +10,13 @@ from keypal.config import settings
 logger = logging.getLogger(__name__)
 
 _DENIED_CACHE: set[int] = set()
-_WARNED_NO_WHITELIST = False
 
 
 async def auth_check(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Block unauthorized users. Registered as a group -1 handler (runs before all others)."""
-    global _WARNED_NO_WHITELIST
     allowed = settings.allowed_tg_user_ids
     if not allowed:
-        if not _WARNED_NO_WHITELIST:
-            _WARNED_NO_WHITELIST = True
-            logger.warning("ALLOWED_TG_USERS is empty — bot is open to everyone!")
+        logger.debug("ALLOWED_TG_USERS is empty — bot is open to everyone")
         return
 
     user = update.effective_user

@@ -51,7 +51,10 @@ class _FakeTalk:
         self.calls.append(int(kwargs.get("revision", 0)))
         if not self._responses:
             raise asyncio.CancelledError()
-        return self._responses.pop(0)
+        item = self._responses.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
 
 
 class _FakeBase:
@@ -143,3 +146,25 @@ async def test_listen_talk_advances_to_full_sync_cursor_after_draining() -> None
 
     # No operations remain, so the full-sync cursor is safe to apply.
     assert base.talk.calls == [0, 99]
+
+
+async def test_listen_talk_resets_cursor_after_auth_error() -> None:
+    from linepy.client.exceptions import InternalError
+
+    base = _FakeBase(
+        [
+            _sync_response([_message_op(10, "m10")]),
+            InternalError("AUTHENTICATION_FAILED", "HTTP 410 on /SYNC4"),
+        ]
+    )
+    client = Client(base)  # type: ignore[arg-type]
+
+    async def refresh() -> bool:
+        return True
+
+    client._try_refresh_and_recover = refresh  # type: ignore[method-assign]
+    await client._listen_talk()
+
+    # First sync starts at 0 and advances to 10; after the 410 + refresh the
+    # listener must restart from 0 instead of retrying the dead cursor.
+    assert base.talk.calls == [0, 10, 0]

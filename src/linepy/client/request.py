@@ -144,6 +144,14 @@ class RequestClient:
         # 410 came back with a non-thrift / empty body, silently returned
         # None, and the listener locked up.
         if response.status_code in (401, 403, 410) and not _is_retry:
+            if response.status_code == 410 and path == "/SYNC4":
+                # The Talk listener owns SYNC4 recovery: it refreshes and
+                # resets the revision cursor before retrying. Retrying the
+                # same dead cursor here just produces a second 410.
+                raise InternalError(
+                    "AUTHENTICATION_FAILED",
+                    f"HTTP 410 on {path} — polling session invalidated",
+                )
             refresh_token = await self.client.storage.get("refreshToken")
             if refresh_token:
                 try:

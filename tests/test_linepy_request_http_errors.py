@@ -106,7 +106,7 @@ async def test_410_triggers_refresh_and_retries():
             _make_response(200, content=b"\x00"),  # retry: success
         ]
     )
-    result = await rc.request([], "talkSync", protocol_type=4, path="/SYNC4")
+    result = await rc.request([], "talkSync", protocol_type=4, path="/S4")
     client.auth.try_refresh_token.assert_awaited_once()
     assert post.await_count == 2
     assert result == {"ok": True}
@@ -144,7 +144,7 @@ async def test_410_refresh_raises_then_we_raise_auth_error():
     )
     client.auth.try_refresh_token.side_effect = RuntimeError("server down")
     with pytest.raises(InternalError):
-        await rc.request([], "x", protocol_type=4, path="/SYNC4")
+        await rc.request([], "x", protocol_type=4, path="/S4")
 
 
 # --- 5xx → HTTPError without refresh ------------------------------------
@@ -187,7 +187,15 @@ async def test_retry_410_does_not_re_refresh():
         ]
     )
     with pytest.raises(InternalError):
-        await rc.request([], "x", protocol_type=4, path="/SYNC4")
+        await rc.request([], "x", protocol_type=4, path="/S4")
     # Refresh attempted once, second 410 raised AUTHENTICATION_FAILED directly
     assert client.auth.try_refresh_token.await_count == 1
     assert post.await_count == 2
+
+
+async def test_sync4_410_defers_recovery_to_listener():
+    rc, post, client = _make_request_client(post_responses=[_make_response(410)])
+    with pytest.raises(InternalError):
+        await rc.request([], "talkSync", protocol_type=4, path="/SYNC4")
+    client.auth.try_refresh_token.assert_not_awaited()
+    assert post.await_count == 1
