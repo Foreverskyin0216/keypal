@@ -7,6 +7,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from keypal.channels.line import get_client, line_triage_prompt
+from keypal.channels.line.architecture import is_architecture_command, send_architecture
 from keypal.channels.line.handlers.common import (
     MAX_IMAGE_BYTES,
     RESET_REPLY,
@@ -91,6 +92,10 @@ async def handle_talk_message(event: TalkMessage) -> None:
 
     text = event.text or ""
     from keypal.channels.line.info import build_info_text, is_info_command
+
+    if is_architecture_command(text, settings.line_bot_name, require_mention=event.to_type != 0):
+        await send_architecture(event, is_square=False)
+        return
 
     if is_info_command(text, settings.line_bot_name, require_mention=event.to_type != 0):
         try:

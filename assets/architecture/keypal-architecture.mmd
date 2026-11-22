@@ -1,0 +1,55 @@
+---
+title: "Keypal：多通道訊息經授權與佇列進入 OMP 代理，透過工具、排程與持久化狀態完成回覆與自動化。"
+config:
+  flowchart:
+    nodeSpacing: 70
+    rankSpacing: 130
+    curve: linear
+---
+flowchart LR
+  subgraph C["通道層"]
+    direction TB
+    TG["Telegram"]
+    LN["LINE Talk / Square"]
+  end
+
+  subgraph G["入口與授權"]
+    direction TB
+    AUTH["授權 / Handler"]
+    CMD["指令 / 訊息"]
+  end
+
+  subgraph S["服務層"]
+    direction TB
+    Q["MessageQueue"]
+    OMP["OmpChatService"]
+  end
+
+  subgraph A["代理與能力"]
+    direction TB
+    RPC["OMP RPC"]
+    DS["DeepSeek"]
+    TOOL["工具：Web / Bash / LINE"]
+  end
+
+  subgraph P["狀態與排程"]
+    direction TB
+    STATE["狀態管理"]
+    SESS["Session"]
+    PROF["Profile / Emotion / Rhythm"]
+    OUT["Outbox / Scheduler"]
+  end
+
+  TG --> AUTH
+  LN --> AUTH
+  AUTH --> Q
+  CMD --> Q
+  Q --> OMP
+  OMP --> RPC
+  RPC --> DS
+  RPC --> TOOL
+  OMP --> STATE
+  STATE --> SESS
+  STATE --> PROF
+  STATE --> OUT
+  OUT --> OMP
