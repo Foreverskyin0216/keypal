@@ -28,6 +28,15 @@ def _is_mention(text: str, bot_name: str) -> bool:
     return f"@{name}" in text or f"＠{name}" in text
 
 
+def _quote_from_bot(quote_prefix: str, bot_name: str) -> bool:
+    """True when the quoted message was sent by the assistant itself."""
+    name = bot_name.strip()
+    if not name:
+        return False
+    prefix = quote_prefix.strip()
+    return f"from {name}" in prefix or f"from {name}," in prefix
+
+
 async def should_reply(
     *,
     is_my_message: bool,
@@ -44,9 +53,10 @@ async def should_reply(
 ) -> bool:
     """Return whether the main agent should handle this message.
 
-    An explicit @mention always passes. Everything else in a group/Square,
-    including quoted replies, goes through the triage model. The quote text is
-    supplied as context; it is a positive signal, not an automatic yes.
+    An explicit @mention always passes. A quote/reply of the assistant's own
+    message also passes, because that is a direct continuation. Other quotes
+    and ordinary group/Square messages go through triage; quote text is
+    supplied as context, not treated as an automatic yes.
     """
     if is_my_message or content_type not in (0, 1):
         return False
@@ -67,6 +77,10 @@ async def should_reply(
 
     if _is_mention(text, settings.line_bot_name):
         logger.info("[Gate] chat=%s reply=True reason=mention", chat_id)
+        return True
+
+    if quote_prefix.strip() and _quote_from_bot(quote_prefix, settings.line_bot_name):
+        logger.info("[Gate] chat=%s reply=True reason=quote_bot", chat_id)
         return True
 
     if content_type == 1 and not quote_prefix.strip():

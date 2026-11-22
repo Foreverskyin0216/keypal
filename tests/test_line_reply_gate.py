@@ -192,3 +192,15 @@ async def test_dm_image_passes_without_triage(monkeypatch) -> None:
 
     assert result is True
     assert fake.calls == []
+
+
+async def test_quote_of_bot_passes_without_triage(monkeypatch) -> None:
+    fake = _FakeTriage(False)
+    monkeypatch.setattr(reply_gate, "_triage", fake)
+    monkeypatch.setattr(settings, "profile_policy_group", "balanced")
+    quote = f"[Replied-to message from {settings.line_bot_name}]: context\n\n"
+
+    result = await should_reply(**_kwargs(_profile(), quote_prefix=quote))
+
+    assert result is True
+    assert fake.calls == []
