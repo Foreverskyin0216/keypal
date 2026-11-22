@@ -37,6 +37,7 @@ logger = logging.getLogger(__name__)
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]  # src/keypal/services/omp_chat.py -> project root
 OMP_SESSION_ROOT = Path.home() / ".keypal" / "omp_sessions"
+OMP_CONFIG = PROJECT_DIR / "config" / "omp-keypal.yml"
 _SESSION_SAFE = re.compile(r"[^A-Za-z0-9_.-]+")
 KEEPALIVE_INTERVAL = 4.0
 
@@ -218,6 +219,7 @@ class OmpChatService:
             approval_mode=settings.omp_approval_mode,
             no_session=False,
             host_tools=self._host_tools,
+            extra_args=("--config", str(OMP_CONFIG)) if OMP_CONFIG.is_file() else (),
         )
         await client.start()
 
