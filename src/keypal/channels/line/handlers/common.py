@@ -89,7 +89,7 @@ def record_inbound_event(
     )
 
 
-async def _download_sticker(sticker_id: str) -> bytes:
+async def download_sticker(sticker_id: str) -> bytes:
     """Download a LINE sticker PNG by sticker id; return empty on failure."""
     if not sticker_id:
         return b""
@@ -188,7 +188,7 @@ async def resolve_quote(
 
     if content_type == 7:
         sticker_id = str(metadata.get("STKID") or metadata.get("stickerId") or "")
-        data = await _download_sticker(sticker_id)
+        data = await download_sticker(sticker_id)
         if data and len(data) <= MAX_IMAGE_BYTES:
             return f"[Replied-to sticker from {sender}]\n\n", [(data, "image/png")]
         return f"[Replied-to sticker from {sender}]\n\n", []

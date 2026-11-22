@@ -8,9 +8,11 @@ from typing import TYPE_CHECKING
 
 from keypal.channels.line import line_triage_prompt
 from keypal.channels.line.handlers.common import (
+    MAX_IMAGE_BYTES,
     RESET_REPLY,
     authorized,
     build_prompt,
+    download_sticker,
     is_reset_command,
     mid_to_user_id,
     record_inbound_event,
@@ -111,10 +113,21 @@ async def handle_square_message(event: SquareMessage) -> None:
     ):
         return
 
-    text = event.text
+    text = event.text or ""
+    attachments = list(attachments)
+    sticker_note = ""
+    if event.content_type == 7:
+        sticker_id = str((event.content_metadata or {}).get("STKID") or "")
+        data = await download_sticker(sticker_id)
+        if data and len(data) <= MAX_IMAGE_BYTES:
+            attachments.append((data, "image/png"))
+            sticker_note = f"[{sender_name} sent a sticker]"
+        else:
+            sticker_note = f"[{sender_name} sent a sticker, download failed]"
+
     user_id = mid_to_user_id(square_chat_mid)
 
-    logger.info("LINE square message from %s in %s: %s", from_mid, square_chat_mid, text[:80])
+    logger.info("LINE square message from %s in %s: %s", from_mid, square_chat_mid, text[:80] or sticker_note[:80])
 
     rhythm = await ensure_today_rhythm()
     rhythm_text = render_rhythm(rhythm) if rhythm is not None else ""
@@ -138,7 +151,7 @@ async def handle_square_message(event: SquareMessage) -> None:
         quote_prefix=quote_prefix,
         emotion_text=emotion_text,
         now_text=render_now(),
-        body=f"[{sender_name}]: {text}",
+        body=f"[{sender_name}]: {text}" if not sticker_note else f"{sticker_note} {text}".strip(),
     )
 
     channel_ctx = ChannelContext(

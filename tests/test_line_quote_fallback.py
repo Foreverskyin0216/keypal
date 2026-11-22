@@ -238,7 +238,7 @@ async def test_resolve_quote_attaches_sticker_image(monkeypatch) -> None:
             sender_display_name="Alice",
         ),
     )
-    monkeypatch.setattr(common, "_download_sticker", AsyncMock(return_value=b"\x89PNGsticker"))
+    monkeypatch.setattr(common, "download_sticker", AsyncMock(return_value=b"\x89PNGsticker"))
 
     prefix, attachments = await common.resolve_quote("stk-1", "c_chat")
 

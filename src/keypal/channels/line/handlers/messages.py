@@ -12,6 +12,7 @@ from keypal.channels.line.handlers.common import (
     RESET_REPLY,
     authorized,
     build_prompt,
+    download_sticker,
     is_reset_command,
     mid_to_user_id,
     record_inbound_event,
@@ -129,6 +130,7 @@ async def handle_talk_message(event: TalkMessage) -> None:
     text = event.text or ""
     attachments = list(attachments)
     image_note = ""
+    sticker_note = ""
     if event.content_type == 1:
         try:
             data, _meta = await event.get_data()
@@ -144,10 +146,20 @@ async def handle_talk_message(event: TalkMessage) -> None:
         else:
             image_note = f"[{sender_name} sent an image, download failed]"
 
-    body = f"{image_note} {text}".strip() if image_note else text
+    if event.content_type == 7:
+        sticker_id = str((event.content_metadata or {}).get("STKID") or "")
+        data = await download_sticker(sticker_id)
+        if data and len(data) <= MAX_IMAGE_BYTES:
+            attachments.append((data, "image/png"))
+            sticker_note = f"[{sender_name} sent a sticker]"
+        else:
+            sticker_note = f"[{sender_name} sent a sticker, download failed]"
+
+    note = image_note or sticker_note
+    body = f"{note} {text}".strip() if note else text
     user_id = mid_to_user_id(session_mid(event))
 
-    logger.info("LINE talk message from %s (%s): %s", sender_name, from_mid, text[:80] or image_note[:80])
+    logger.info("LINE talk message from %s (%s): %s", sender_name, from_mid, text[:80] or note[:80])
 
     rhythm = await ensure_today_rhythm()
     rhythm_text = render_rhythm(rhythm) if rhythm is not None else ""

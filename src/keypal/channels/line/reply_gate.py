@@ -58,7 +58,7 @@ async def should_reply(
     and ordinary group/Square messages go through triage; quote text is
     supplied as context, not treated as an automatic yes.
     """
-    if is_my_message or content_type not in (0, 1):
+    if is_my_message or content_type not in (0, 1, 7):
         return False
     if content_type == 0 and not text.strip():
         return False
@@ -86,6 +86,13 @@ async def should_reply(
     if "[Replied-to sticker" in quote_prefix:
         logger.info("[Gate] chat=%s reply=True reason=quote_sticker", chat_id)
         return True
+
+    if content_type == 7:
+        if quote_prefix.strip():
+            logger.info("[Gate] chat=%s reply=True reason=sticker_reply", chat_id)
+            return True
+        logger.info("[Gate] chat=%s reply=False reason=sticker", chat_id)
+        return False
 
     if content_type == 1 and not quote_prefix.strip():
         logger.info("[Gate] chat=%s reply=False reason=unquoted_image", chat_id)

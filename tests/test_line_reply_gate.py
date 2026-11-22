@@ -224,3 +224,21 @@ async def test_primary_sticker_never_replies(monkeypatch) -> None:
 
     assert await should_reply(**_kwargs(_profile(), content_type=7, text="")) is False
     assert fake.calls == []
+
+
+async def test_sticker_reply_passes_without_triage(monkeypatch) -> None:
+    fake = _FakeTriage(False)
+    monkeypatch.setattr(reply_gate, "_triage", fake)
+    monkeypatch.setattr(settings, "profile_policy_group", "balanced")
+
+    result = await should_reply(
+        **_kwargs(
+            _profile(),
+            content_type=7,
+            text="",
+            quote_prefix="[Replied-to message from Alice]: context\n\n",
+        )
+    )
+
+    assert result is True
+    assert fake.calls == []
