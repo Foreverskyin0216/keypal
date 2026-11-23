@@ -148,6 +148,26 @@ async def test_listen_talk_advances_to_full_sync_cursor_after_draining() -> None
     assert base.talk.calls == [0, 99]
 
 
+async def test_listen_talk_resets_cursor_after_sync_session_expiry() -> None:
+    from linepy.client.exceptions import InternalError
+
+    base = _FakeBase(
+        [
+            _sync_response([_message_op(10, "m10")]),
+            InternalError("SYNC_SESSION_EXPIRED", "HTTP 410 on /SYNC4"),
+        ]
+    )
+    client = Client(base)  # type: ignore[arg-type]
+
+    async def refresh() -> bool:
+        raise AssertionError("routine SYNC4 expiry must not refresh the token")
+
+    client._try_refresh_and_recover = refresh  # type: ignore[method-assign]
+    await client._listen_talk()
+
+    assert base.talk.calls == [0, 10, 0]
+
+
 async def test_listen_talk_resets_cursor_after_auth_error() -> None:
     from linepy.client.exceptions import InternalError
 

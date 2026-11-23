@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import inspect
 import logging
 import time
 from typing import TYPE_CHECKING, Any
@@ -103,6 +104,18 @@ async def download_sticker(sticker_id: str) -> bytes:
         return b""
 
 
+async def _quoted_from_bot(message: object) -> bool:
+    """Return True when a fetched quoted message belongs to the bot."""
+    try:
+        value = getattr(message, "is_my_message", False)
+        if inspect.isawaitable(value):
+            value = await value
+        return bool(value)
+    except Exception:
+        logger.debug("Failed to identify quoted bot message", exc_info=True)
+        return False
+
+
 async def resolve_quote(
     related_message_id: str | None,
     chat_id: str,
@@ -139,6 +152,11 @@ async def resolve_quote(
         text = message.text
         metadata = getattr(message, "content_metadata", {}) or {}
         message_id = message.id
+
+    if message is not None and await _quoted_from_bot(message):
+        # Square quotes often carry the bot's member MID instead of its display
+        # name. Normalize it so the reply gate can recognize "quote of bot".
+        sender = settings.line_bot_name
 
     if not is_square and message is not None and sender == str(message.from_mid):
         client = get_client()

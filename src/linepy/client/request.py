@@ -145,12 +145,12 @@ class RequestClient:
         # None, and the listener locked up.
         if response.status_code in (401, 403, 410) and not _is_retry:
             if response.status_code == 410 and path == "/SYNC4":
-                # The Talk listener owns SYNC4 recovery: it refreshes and
-                # resets the revision cursor before retrying. Retrying the
-                # same dead cursor here just produces a second 410.
+                # A 410 here means the long-poll session expired/was dropped.
+                # That is routine; the Talk listener resets its cursor and
+                # reconnects. Do not refresh the token on every idle timeout.
                 raise InternalError(
-                    "AUTHENTICATION_FAILED",
-                    f"HTTP 410 on {path} — polling session invalidated",
+                    "SYNC_SESSION_EXPIRED",
+                    f"HTTP 410 on {path} — polling session expired",
                 )
             refresh_token = await self.client.storage.get("refreshToken")
             if refresh_token:

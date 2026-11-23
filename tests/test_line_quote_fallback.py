@@ -148,6 +148,48 @@ class _IntSenderClient:
         return _IntSenderMessage()
 
 
+class _FakeBotMessage(_FakeQuotedMessage):
+    sender_display_name = ""
+    from_mid = "p_bot_member"
+    text = "bot reply"
+    is_my_message = True
+
+
+class _FakeBotClient:
+    async def fetch_message(self, chat_id: str, message_id: str, *, is_square: bool = False):
+        return _FakeBotMessage()
+
+
+async def test_resolve_quote_labels_quoted_bot_message(monkeypatch) -> None:
+    inbound_cache._CACHE.clear()
+    monkeypatch.setattr(common, "get_client", lambda: _FakeBotClient())
+
+    prefix, attachments = await common.resolve_quote("msg-1", "c_chat")
+
+    assert prefix == f"[Replied-to message from {common.settings.line_bot_name}]: bot reply\n\n"
+    assert attachments == []
+
+
+class _FakeSquareBotMessage(_FakeBotMessage):
+    async def is_my_message(self) -> bool:
+        return True
+
+
+class _FakeSquareBotClient:
+    async def fetch_message(self, chat_id: str, message_id: str, *, is_square: bool = False):
+        return _FakeSquareBotMessage()
+
+
+async def test_resolve_quote_labels_quoted_square_bot_message(monkeypatch) -> None:
+    inbound_cache._CACHE.clear()
+    monkeypatch.setattr(common, "get_client", lambda: _FakeSquareBotClient())
+
+    prefix, attachments = await common.resolve_quote("msg-1", "s_chat", is_square=True)
+
+    assert prefix == f"[Replied-to message from {common.settings.line_bot_name}]: bot reply\n\n"
+    assert attachments == []
+
+
 async def test_resolve_quote_handles_non_string_sender(monkeypatch) -> None:
     inbound_cache._CACHE.clear()
     monkeypatch.setattr(common, "get_client", lambda: _IntSenderClient())

@@ -133,7 +133,7 @@ async def test_410_no_refresh_token_raises_auth_error():
         post_responses=[_make_response(410)],
     )
     with pytest.raises(InternalError) as excinfo:
-        await rc.request([], "x", protocol_type=4, path="/SYNC4")
+        await rc.request([], "x", protocol_type=4, path="/S4")
     assert "AUTHENTICATION_FAILED" in str(excinfo.value) or excinfo.value.code == "AUTHENTICATION_FAILED"
     client.auth.try_refresh_token.assert_not_awaited()
 
@@ -195,7 +195,8 @@ async def test_retry_410_does_not_re_refresh():
 
 async def test_sync4_410_defers_recovery_to_listener():
     rc, post, client = _make_request_client(post_responses=[_make_response(410)])
-    with pytest.raises(InternalError):
+    with pytest.raises(InternalError) as excinfo:
         await rc.request([], "talkSync", protocol_type=4, path="/SYNC4")
+    assert excinfo.value.code == "SYNC_SESSION_EXPIRED"
     client.auth.try_refresh_token.assert_not_awaited()
     assert post.await_count == 1

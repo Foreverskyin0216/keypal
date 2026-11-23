@@ -438,6 +438,13 @@ class Client(TypedEventEmitter):
                         logger.error(f"[Square] Listener exceeded max restarts ({self._max_restarts}), giving up")
 
     @staticmethod
+    def _is_sync_session_expired(e: Exception) -> bool:
+        """True for the routine 410 that ends a Talk long-poll session."""
+        from .exceptions import InternalError
+
+        return isinstance(e, InternalError) and e.code == "SYNC_SESSION_EXPIRED"
+
+    @staticmethod
     def _is_auth_error(e: Exception) -> bool:
         """Check if an exception is an authentication/token error."""
         from .exceptions import InternalError, TalkException
@@ -479,6 +486,7 @@ class Client(TypedEventEmitter):
         revision = 0
         global_rev = 0
         individual_rev = 0
+        sync_expired_count = 0
 
         # Thrift field IDs for SyncResponse
         FIELD_OPERATION_RESPONSE = 1
@@ -513,6 +521,7 @@ class Client(TypedEventEmitter):
                     global_rev=global_rev,
                     individual_rev=individual_rev,
                 )
+                sync_expired_count = 0
 
                 # Check for full sync response (field 2). Do not advance the
                 # cursor yet: if the batch was truncated (hasMoreOps), moving
@@ -596,6 +605,32 @@ class Client(TypedEventEmitter):
                 break
             except Exception as e:
                 self.emit("error", e)
+                if self._is_sync_session_expired(e):
+                    # LINE ends an idle /SYNC4 long poll with 410. Reconnect
+                    # from a fresh cursor; only refresh after repeated failures.
+                    sync_expired_count += 1
+                    if sync_expired_count <= 3:
+                        logger.info(
+                            "[Talk] Polling session expired; reconnecting (%d/3)",
+                            sync_expired_count,
+                        )
+                        revision = 0
+                        global_rev = 0
+                        individual_rev = 0
+                        await asyncio.sleep(1)
+                        continue
+                    logger.warning(
+                        "[Talk] Polling session expired repeatedly (%d); refreshing token",
+                        sync_expired_count,
+                    )
+                    if await self._try_refresh_and_recover():
+                        sync_expired_count = 0
+                        revision = 0
+                        global_rev = 0
+                        individual_rev = 0
+                        continue
+                    logger.error("[Talk] Token refresh failed after repeated SYNC4 expiry")
+                    break
                 if self._is_auth_error(e):
                     logger.warning(f"[Talk] Auth error detected: {e}")
                     if await self._try_refresh_and_recover():
