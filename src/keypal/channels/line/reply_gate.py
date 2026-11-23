@@ -1,9 +1,9 @@
 """Persona-driven reply gate for LINE messages.
 
 DMs always pass. Group/Square messages are decided by the cheap triage model,
-except that an explicit @mention or a quote/reply always passes. Non-mentioned,
-non-quoted messages rely on the triage prompt's default-silence rule rather
-than a forced cooldown.
+except that an explicit @mention or a quote/reply of the assistant itself
+always passes. Other quotes go through triage; non-mentioned messages rely on
+the triage prompt's default-silence rule rather than a forced cooldown.
 """
 
 from __future__ import annotations
@@ -53,9 +53,9 @@ async def should_reply(
 ) -> bool:
     """Return whether the main agent should handle this message.
 
-    An explicit @mention always passes. A quote/reply also passes, because
-    it is a direct response to a specific message. Ordinary group/Square
-    messages go through triage.
+    An explicit @mention always passes. A quote/reply of the assistant's own
+    message also passes, because that is a direct continuation. Other quotes
+    and ordinary group/Square messages go through triage.
     """
     if is_my_message or content_type not in (0, 1, 7):
         return False
@@ -82,18 +82,9 @@ async def should_reply(
         logger.info("[Gate] chat=%s reply=True reason=quote_bot", chat_id)
         return True
 
-    if "[Replied-to sticker" in quote_prefix:
-        logger.info("[Gate] chat=%s reply=True reason=quote_sticker", chat_id)
-        return True
-
-    if quote_prefix.strip():
-        logger.info("[Gate] chat=%s reply=True reason=quote", chat_id)
-        return True
-
     if content_type == 7:
-        if quote_prefix.strip():
-            logger.info("[Gate] chat=%s reply=True reason=sticker_reply", chat_id)
-            return True
+        # A sticker replying to the bot was already caught by quote_bot above.
+        # Other stickers stay silent unless triage explicitly accepts them.
         logger.info("[Gate] chat=%s reply=False reason=sticker", chat_id)
         return False
 

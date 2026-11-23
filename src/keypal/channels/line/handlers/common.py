@@ -132,6 +132,7 @@ async def resolve_quote(
         return "", []
 
     message = None
+    is_from_bot = False
     quoted = lookup(chat_id, related_message_id)
     if quoted is not None:
         sender = (quoted.sender_display_name or "").strip() or quoted.sender_mid
@@ -140,6 +141,15 @@ async def resolve_quote(
         metadata = quoted.content_metadata or {}
         message_id = quoted.message_id
         is_square = quoted.is_square
+        client = get_client()
+        if client is not None:
+            if is_square:
+                my_mid = getattr(client, "_square_member_mid_cache", {}).get(chat_id, "")
+            else:
+                base = getattr(client, "base", None)
+                profile = getattr(base, "profile", None)
+                my_mid = getattr(profile, "mid", "") if profile is not None else ""
+            is_from_bot = bool(my_mid and quoted.sender_mid == my_mid)
     else:
         client = get_client()
         if client is None:
@@ -154,6 +164,9 @@ async def resolve_quote(
         message_id = message.id
 
     if message is not None and await _quoted_from_bot(message):
+        is_from_bot = True
+
+    if is_from_bot:
         # Square quotes often carry the bot's member MID instead of its display
         # name. Normalize it so the reply gate can recognize "quote of bot".
         sender = settings.line_bot_name

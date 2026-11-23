@@ -160,15 +160,16 @@ async def test_proactive_decisions_are_not_hard_cooldown(monkeypatch) -> None:
     assert len(fake.calls) == 2
 
 
-async def test_quote_passes_without_triage(monkeypatch) -> None:
+async def test_quote_goes_through_triage(monkeypatch) -> None:
     fake = _FakeTriage(False)
     monkeypatch.setattr(reply_gate, "_triage", fake)
     monkeypatch.setattr(settings, "profile_policy_group", "balanced")
 
     result = await should_reply(**_kwargs(_profile(), quote_prefix="[Replied-to message from Alice]: context\n\n"))
 
-    assert result is True
-    assert fake.calls == []
+    assert result is False
+    assert len(fake.calls) == 1
+    assert fake.calls[0]["quote_text"].startswith("[Replied-to message from Alice]")
 
 
 def test_triage_prompt_is_compact_and_conservative() -> None:
@@ -205,12 +206,24 @@ async def test_quote_of_bot_passes_without_triage(monkeypatch) -> None:
     assert fake.calls == []
 
 
-async def test_quoted_sticker_passes_without_triage(monkeypatch) -> None:
+async def test_quoted_other_sticker_goes_through_triage(monkeypatch) -> None:
     fake = _FakeTriage(False)
     monkeypatch.setattr(reply_gate, "_triage", fake)
     monkeypatch.setattr(settings, "profile_policy_group", "balanced")
 
     result = await should_reply(**_kwargs(_profile(), quote_prefix="[Replied-to sticker from Alice]\n\n"))
+
+    assert result is False
+    assert len(fake.calls) == 1
+
+
+async def test_quoted_bot_sticker_passes_without_triage(monkeypatch) -> None:
+    fake = _FakeTriage(False)
+    monkeypatch.setattr(reply_gate, "_triage", fake)
+    monkeypatch.setattr(settings, "profile_policy_group", "balanced")
+    quote = f"[Replied-to sticker from {settings.line_bot_name}]\n\n"
+
+    result = await should_reply(**_kwargs(_profile(), quote_prefix=quote))
 
     assert result is True
     assert fake.calls == []
@@ -225,8 +238,27 @@ async def test_primary_sticker_never_replies(monkeypatch) -> None:
     assert fake.calls == []
 
 
-async def test_sticker_reply_passes_without_triage(monkeypatch) -> None:
+async def test_sticker_reply_to_bot_passes_without_triage(monkeypatch) -> None:
     fake = _FakeTriage(False)
+    monkeypatch.setattr(reply_gate, "_triage", fake)
+    monkeypatch.setattr(settings, "profile_policy_group", "balanced")
+    quote = f"[Replied-to message from {settings.line_bot_name}]: context\n\n"
+
+    result = await should_reply(
+        **_kwargs(
+            _profile(),
+            content_type=7,
+            text="",
+            quote_prefix=quote,
+        )
+    )
+
+    assert result is True
+    assert fake.calls == []
+
+
+async def test_sticker_reply_to_other_does_not_pass(monkeypatch) -> None:
+    fake = _FakeTriage(True)
     monkeypatch.setattr(reply_gate, "_triage", fake)
     monkeypatch.setattr(settings, "profile_policy_group", "balanced")
 
@@ -239,5 +271,5 @@ async def test_sticker_reply_passes_without_triage(monkeypatch) -> None:
         )
     )
 
-    assert result is True
+    assert result is False
     assert fake.calls == []

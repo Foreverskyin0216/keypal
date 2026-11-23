@@ -265,6 +265,33 @@ async def test_fetch_message_pages_back_for_square_quotes() -> None:
     assert client.base.square.calls[1][0] == 2
 
 
+class _FakeCachedBotClient:
+    def __init__(self) -> None:
+        self.base = SimpleNamespace(profile=SimpleNamespace(mid="u_bot"))
+
+
+async def test_resolve_quote_labels_cached_bot_message(monkeypatch) -> None:
+    inbound_cache._CACHE.clear()
+    inbound_cache.record_inbound(
+        "c_chat",
+        inbound_cache.InboundRecord(
+            message_id="bot-1",
+            sender_mid="u_bot",
+            content_type=0,
+            text="bot reply",
+            content_metadata={},
+            is_square=False,
+            received_at=float("inf"),
+        ),
+    )
+    monkeypatch.setattr(common, "get_client", lambda: _FakeCachedBotClient())
+
+    prefix, attachments = await common.resolve_quote("bot-1", "c_chat")
+
+    assert prefix == f"[Replied-to message from {common.settings.line_bot_name}]: bot reply\n\n"
+    assert attachments == []
+
+
 async def test_resolve_quote_attaches_sticker_image(monkeypatch) -> None:
     inbound_cache._CACHE.clear()
     inbound_cache.record_inbound(
