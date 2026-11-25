@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from keypal.channels.line import line_triage_prompt
 from keypal.channels.line.architecture import is_architecture_command, send_architecture
+from keypal.channels.line.compact import compact_chat, is_compact_command
 from keypal.channels.line.handlers.common import (
     MAX_IMAGE_BYTES,
     RESET_REPLY,
@@ -68,6 +69,10 @@ async def handle_square_message(event: SquareMessage) -> None:
 
     if is_architecture_command(text, settings.line_bot_name, require_mention=True):
         await send_architecture(event, is_square=True)
+        return
+
+    if is_compact_command(text, settings.line_bot_name, require_mention=True):
+        await compact_chat(square_chat_mid, is_square=True, event=event)
         return
 
     if is_info_command(text, settings.line_bot_name, require_mention=True):

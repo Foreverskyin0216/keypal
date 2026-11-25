@@ -27,6 +27,7 @@ logger = logging.getLogger(__name__)
 
 READY_TIMEOUT = 30.0
 COMMAND_TIMEOUT = 60.0
+COMPACT_TIMEOUT = 900.0
 SHUTDOWN_TIMEOUT = 10.0
 STDERR_HISTORY = 40
 # One RPC frame is newline-delimited JSON. Tool results can easily exceed the
@@ -298,7 +299,13 @@ class OmpRpcClient:
 
     # --- commands ------------------------------------------------------
 
-    async def _send(self, command: str, **fields: Any) -> tuple[str, dict[str, Any]]:
+    async def _send(
+        self,
+        command: str,
+        *,
+        wait_timeout: float | None = None,
+        **fields: Any,
+    ) -> tuple[str, dict[str, Any]]:
         proc = self._proc
         if proc is None or proc.stdin is None or self._closed:
             raise OmpRpcError(command, "omp RPC process is not connected")
@@ -316,7 +323,7 @@ class OmpRpcClient:
                     await proc.stdin.drain()
                 except (BrokenPipeError, ConnectionResetError) as exc:
                     raise OmpRpcError(command, "omp RPC process is not writable") from exc
-            response = await asyncio.wait_for(future, timeout=COMMAND_TIMEOUT)
+            response = await asyncio.wait_for(future, timeout=wait_timeout or COMMAND_TIMEOUT)
         finally:
             self._pending.pop(request_id, None)
 
@@ -441,6 +448,11 @@ class OmpRpcClient:
 
     async def get_session_stats(self) -> dict[str, Any]:
         _, data = await self._send("get_session_stats")
+        return data
+
+    async def compact(self) -> dict[str, Any]:
+        """Force a context compaction of the currently open session."""
+        _, data = await self._send("compact", wait_timeout=COMPACT_TIMEOUT)
         return data
 
     async def new_session(self) -> dict[str, Any]:

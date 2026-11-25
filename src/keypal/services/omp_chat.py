@@ -418,6 +418,15 @@ class OmpChatService:
     def get_usage(self, user_id: int) -> UsageStats:
         return self._usage.get(user_id, UsageStats())
 
+    async def compact(self, user_id: int) -> dict[str, Any]:
+        """Force compaction of this chat's current OMP context."""
+        client = await self._client_for(user_id)
+        try:
+            return await client.compact()
+        except OmpRpcError:
+            await self._drop_client(user_id)
+            raise
+
     async def reset_session(self, user_id: int) -> None:
         """Destroy this user's omp process; the next prompt starts fresh."""
         await self._drop_client(user_id)
