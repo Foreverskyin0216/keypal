@@ -125,6 +125,18 @@ async def test_no_reply_requires_context() -> None:
     assert result["is_error"] is True
 
 
+async def test_send_message_respects_no_reply() -> None:
+    ctx = ChannelContext(channel="telegram", chat_id="1", user_id="2")
+    ctx.no_reply = True
+    set_active_ctx(ctx)
+
+    result = await send_message({"text": "should not send"})
+
+    assert result.get("is_error") is not True
+    assert ctx.sent_messages == 0
+    assert ctx.sent_texts == []
+
+
 async def test_send_message_rejects_empty() -> None:
     set_active_ctx(ChannelContext(channel="telegram", chat_id="1", user_id="2"))
     result = await send_message({"text": "   "})

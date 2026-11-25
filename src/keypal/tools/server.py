@@ -66,6 +66,8 @@ async def _react_to_message(args: dict) -> dict:
     ctx = _line_ctx()
     if isinstance(ctx, dict):
         return ctx
+    if getattr(ctx, "no_reply", False):
+        return _ok("no reply")
 
     reaction_type = args.get("reaction_type")
     if not isinstance(reaction_type, int) or reaction_type not in _REACTION_NAMES:

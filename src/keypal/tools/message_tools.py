@@ -83,6 +83,8 @@ async def send_message(args: dict[str, Any]) -> dict[str, Any]:
     ctx = active_channel_ctx()
     if ctx is None:
         return _error("send_message is only available while handling a chat message.")
+    if ctx.no_reply:
+        return _ok("no reply")
 
     text = args.get("text")
     if not isinstance(text, str) or not text.strip():

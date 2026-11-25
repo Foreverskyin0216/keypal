@@ -147,6 +147,18 @@ async def test_send_whale_image_rejects_path_traversal():
     event._client.base.obs.upload_talk_image.assert_not_awaited()
 
 
+async def test_send_whale_image_respects_no_reply():
+    event = _FakeTalkEvent()
+    ctx = _line(event)
+    ctx.no_reply = True
+    with bind(ctx):
+        result = await _call(_send_whale_image, {"name": "剛吃飽"})
+
+    assert result.get("is_error") is not True
+    event._client.base.obs.upload_talk_image.assert_not_awaited()
+    assert ctx.sent_messages == 0
+
+
 async def test_send_whale_image_rejects_empty_name():
     event = _FakeTalkEvent()
     with bind(_line(event)):
