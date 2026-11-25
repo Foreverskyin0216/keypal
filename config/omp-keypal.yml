@@ -1,4 +1,4 @@
 # Keypal-only OMP overlay. Applied with --config when Keypal launches omp.
 compaction:
   strategy: snapcompact
-  thresholdTokens: 300000
+  thresholdTokens: 600000
