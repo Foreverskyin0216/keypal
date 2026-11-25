@@ -172,13 +172,13 @@ async def test_quote_goes_through_triage(monkeypatch) -> None:
     assert fake.calls[0]["quote_text"].startswith("[Replied-to message from Alice]")
 
 
-def test_triage_prompt_is_compact_and_conservative() -> None:
-    """The gate should be short and default to silence."""
+def test_triage_prompt_is_compact_and_invites_replies() -> None:
+    """The gate should be short and lean toward joining the conversation."""
     from keypal.channels.line import line_triage_prompt
 
     triage = line_triage_prompt()
 
-    assert "預設不要回" in triage
+    assert "多數情況可以回" in triage
     assert "send_whale_image" not in triage
     assert "WebSearch" not in triage
     assert len(triage) < 500
