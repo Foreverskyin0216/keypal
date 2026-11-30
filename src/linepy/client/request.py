@@ -150,7 +150,7 @@ class RequestClient:
                 # reconnects. Do not refresh the token on every idle timeout.
                 raise InternalError(
                     "SYNC_SESSION_EXPIRED",
-                    f"HTTP 410 on {path} — polling session expired",
+                    f"HTTP 410 on {path} — polling session ended",
                 )
             refresh_token = await self.client.storage.get("refreshToken")
             if refresh_token:

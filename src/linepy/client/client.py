@@ -611,7 +611,7 @@ class Client(TypedEventEmitter):
                     sync_expired_count += 1
                     if sync_expired_count <= 3:
                         logger.info(
-                            "[Talk] Polling session expired; reconnecting (%d/3)",
+                            "[Talk] Polling session ended; reconnecting (%d/3)",
                             sync_expired_count,
                         )
                         revision = 0
@@ -620,7 +620,7 @@ class Client(TypedEventEmitter):
                         await asyncio.sleep(1)
                         continue
                     logger.warning(
-                        "[Talk] Polling session expired repeatedly (%d); refreshing token",
+                        "[Talk] Polling session ended repeatedly (%d); refreshing token",
                         sync_expired_count,
                     )
                     if await self._try_refresh_and_recover():
@@ -629,7 +629,7 @@ class Client(TypedEventEmitter):
                         global_rev = 0
                         individual_rev = 0
                         continue
-                    logger.error("[Talk] Token refresh failed after repeated SYNC4 expiry")
+                    logger.error("[Talk] Token refresh failed after repeated SYNC4 reconnect")
                     break
                 if self._is_auth_error(e):
                     logger.warning(f"[Talk] Auth error detected: {e}")
