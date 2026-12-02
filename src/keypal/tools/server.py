@@ -47,13 +47,15 @@ class LineToolSpec:
         }
 
 
+# LINE MessageReactionType: 1=UNDO, 2=NICE, 3=LOVE, 4=FUN,
+# 5=AMAZING, 6=SAD, 7=OMG. UNDO is not a reaction, so it is excluded.
 _REACTION_NAMES = {
-    1: "love (heart)",
-    2: "like (thumbs up)",
-    3: "haha",
-    4: "wow",
-    5: "sad",
-    6: "angry",
+    2: "like (NICE)",
+    3: "love (LOVE)",
+    4: "haha (FUN)",
+    5: "wow (AMAZING)",
+    6: "sad (SAD)",
+    7: "omg (OMG)",
 }
 
 
@@ -129,8 +131,8 @@ KEYPAL_LINE_TOOL_SPECS: tuple[LineToolSpec, ...] = (
             "that triggered this turn; pass message_id to react to a different "
             "message — e.g. one shown in the [Recent messages] section of the "
             "prompt. Call this tool multiple times in one turn to react to "
-            "several messages. Reaction types: 1=love (heart), 2=like (thumbs up), "
-            "3=haha, 4=wow, 5=sad, 6=angry. LINE-only."
+            "several messages. Reaction types: 2=like (NICE), 3=love (LOVE), "
+            "4=haha (FUN), 5=wow (AMAZING), 6=sad (SAD), 7=omg (OMG). LINE-only."
         ),
         parameters={"reaction_type": int, "message_id": str},
         handler=_react_to_message,

@@ -39,14 +39,14 @@ def _call(args):
 async def test_react_dispatches_to_event():
     event = _FakeEvent()
     with bind(_line_ctx(event)):
-        result = await _call({"reaction_type": 1})
+        result = await _call({"reaction_type": 3})
     assert result.get("is_error") is None
-    assert event.reactions == [1]
+    assert event.reactions == [3]
 
 
 async def test_unbound_context_returns_error():
     # No bind() — context is not set
-    result = await _call({"reaction_type": 1})
+    result = await _call({"reaction_type": 2})
     assert result.get("is_error") is True
     assert "while handling" in result["content"][0]["text"]
 
@@ -54,7 +54,7 @@ async def test_unbound_context_returns_error():
 async def test_telegram_channel_refused():
     tg_ctx = ChannelContext(channel="telegram", chat_id="1", user_id="2", raw=object())
     with bind(tg_ctx):
-        result = await _call({"reaction_type": 1})
+        result = await _call({"reaction_type": 2})
     assert result.get("is_error") is True
     assert "LINE-only" in result["content"][0]["text"]
 
@@ -63,6 +63,14 @@ async def test_invalid_reaction_type_rejected():
     event = _FakeEvent()
     with bind(_line_ctx(event)):
         result = await _call({"reaction_type": 99})
+    assert result.get("is_error") is True
+    assert event.reactions == []
+
+
+async def test_undo_reaction_type_rejected():
+    event = _FakeEvent()
+    with bind(_line_ctx(event)):
+        result = await _call({"reaction_type": 1})
     assert result.get("is_error") is True
     assert event.reactions == []
 
@@ -96,7 +104,7 @@ async def test_event_react_exception_bubbled_as_error():
     assert "network blew up" in result["content"][0]["text"]
 
 
-@pytest.mark.parametrize("reaction_type", [1, 2, 3, 4, 5, 6])
+@pytest.mark.parametrize("reaction_type", [2, 3, 4, 5, 6, 7])
 async def test_all_documented_reaction_types_accepted(reaction_type):
     event = _FakeEvent()
     with bind(_line_ctx(event)):
@@ -179,10 +187,10 @@ async def test_react_with_explicit_message_id_routes_to_talk_service():
 async def test_react_with_message_id_matching_event_id_uses_self_react():
     event = _FakeTalkEventWithClient()
     with bind(_line_ctx(event)):
-        result = await _call({"reaction_type": 1, "message_id": event.id})
+        result = await _call({"reaction_type": 3, "message_id": event.id})
     assert result.get("is_error") is None
     # Falls through to event.react() — same as omitting message_id
-    assert event.reactions == [1]
+    assert event.reactions == [3]
     assert event._client.base.talk.calls == []
 
 
@@ -209,11 +217,11 @@ async def test_multiple_react_calls_target_different_messages():
     with bind(_line_ctx(event)):
         await _call({"reaction_type": 2, "message_id": "msg-A"})
         await _call({"reaction_type": 3, "message_id": "msg-B"})
-        await _call({"reaction_type": 1, "message_id": "msg-C"})
+        await _call({"reaction_type": 5, "message_id": "msg-C"})
     assert event._client.base.square.calls == [
         (event.square_chat_mid, "msg-A", 2),
         (event.square_chat_mid, "msg-B", 3),
-        (event.square_chat_mid, "msg-C", 1),
+        (event.square_chat_mid, "msg-C", 5),
     ]
 
 
