@@ -70,6 +70,14 @@ def lookup(chat_id: str, message_id: str) -> InboundRecord | None:
     return None
 
 
+def clear_chat(chat_id: str) -> None:
+    """Drop all cached quote context and turn markers for one chat."""
+    if not chat_id:
+        return
+    _CACHE.pop(chat_id, None)
+    _LAST_AGENT_MESSAGE.pop(chat_id, None)
+
+
 def mark_agent_message(chat_id: str, message_id: str) -> None:
     """Remember the last message that completed an agent turn."""
     if chat_id and message_id:

@@ -105,19 +105,33 @@ def pick_chat_service(
     return get_chat_service(chat_id, kind=kind)
 
 
-async def reset_chat_services(chat_id: str) -> None:
-    """Destroy the service for *chat_id* (called by /reset)."""
+async def reset_chat_services(chat_id: str, *, purge: bool = False) -> None:
+    """Destroy the service for *chat_id*.
+
+    ``purge=True`` is the real ``/reset``: it also deletes the chat's OMP
+    session directories and clears in-process quote/recent-message context.
+    The idle reaper uses the default and only shuts the subprocess down.
+    """
     svc = _registry.pop(chat_id, None)
     if svc is not None:
         try:
-            await svc.shutdown()
+            if purge and hasattr(svc, "purge_session"):
+                await svc.purge_session()
+            else:
+                await svc.shutdown()
         except Exception:
             logger.warning("Error shutting down OmpChatService for %s", chat_id[:16], exc_info=True)
+    if purge:
+        from keypal.channels.line.inbound_cache import clear_chat
+        from keypal.services.chat_profile import PROFILE_STORE
+
+        clear_chat(chat_id)
+        PROFILE_STORE.clear_summary(chat_id)
     _last_used.pop(chat_id, None)
     lock = _reply_locks.get(chat_id)
     if lock is not None and not lock.locked():
         _reply_locks.pop(chat_id, None)
-    logger.info("Reset chat service for %s", chat_id[:16])
+    logger.info("Reset chat service for %s (purge=%s)", chat_id[:16], purge)
 
 
 async def reap_idle_services(max_idle_seconds: int = SERVICE_IDLE_SECONDS) -> int:

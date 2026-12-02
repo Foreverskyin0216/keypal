@@ -112,7 +112,7 @@ async def handle_talk_message(event: TalkMessage) -> None:
     if is_reset_command(text):
         from keypal.channels.line import reset_chat_services
 
-        await reset_chat_services(session_mid(event))
+        await reset_chat_services(session_mid(event), purge=True)
         try:
             await event.reply(RESET_REPLY)
         except Exception:

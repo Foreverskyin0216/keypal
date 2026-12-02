@@ -90,7 +90,7 @@ async def handle_square_message(event: SquareMessage) -> None:
         if not is_my:
             from keypal.channels.line import reset_chat_services
 
-            await reset_chat_services(square_chat_mid)
+            await reset_chat_services(square_chat_mid, purge=True)
             try:
                 await event.reply(text=RESET_REPLY)
             except Exception:

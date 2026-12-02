@@ -191,6 +191,18 @@ class ProfileStore:
                 self._persist()
             return existing
 
+    def clear_summary(self, chat_id: str) -> None:
+        """Forget the long-term summary while keeping stable chat facts."""
+        with self._lock:
+            self._load()
+            profile = self._profiles.get(chat_id)
+            if profile is None:
+                return
+            profile.summary = ""
+            profile.messages_since_summary = 0
+            profile.updated_at = _now()
+            self._persist()
+
     def record_message(self, chat_id: str) -> int:
         """Increment the in-memory epoch counter; returns the new count.
 

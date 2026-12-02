@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 _STICKER_URL = "https://stickershop.line-scdn.net/stickershop/v1/sticker/{sticker_id}/android/sticker.png"
 RESET_COMMANDS = {"/reset", "重置對話", "重新開始"}
-RESET_REPLY = "好，前面的都忘了 :) 重新開始吧"
+RESET_REPLY = "好，這個聊天室的對話記憶已清空，重新開始吧"
 
 _DENIED_CACHE: set[str] = set()
 

@@ -14,6 +14,7 @@ import contextlib
 import json
 import logging
 import re
+import shutil
 import time
 from pathlib import Path
 from typing import Any
@@ -431,6 +432,18 @@ class OmpChatService:
         """Destroy this user's omp process; the next prompt starts fresh."""
         await self._drop_client(user_id)
         self._last_cost.pop(user_id, None)
+
+    async def purge_session(self) -> None:
+        """Delete every on-disk OMP session belonging to this service.
+
+        LINE session prefixes contain the full chat id, so this only removes
+        the current chat's sessions (including legacy hash directories).
+        """
+        await self.shutdown()
+        safe_prefix = _SESSION_SAFE.sub("_", self._session_prefix).strip("._-") or "chat"
+        for path in OMP_SESSION_ROOT.glob(f"{safe_prefix}-*"):
+            if path.is_dir():
+                await asyncio.to_thread(shutil.rmtree, path, ignore_errors=True)
 
     async def shutdown(self) -> None:
         for user_id in list(self._clients):
