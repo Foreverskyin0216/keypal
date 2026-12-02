@@ -59,7 +59,9 @@ async def handle_square_message(event: SquareMessage) -> None:
         return
 
     square_chat_mid = event.square_chat_mid
-    record_inbound_event(event, square_chat_mid, is_square=True)
+    if not record_inbound_event(event, square_chat_mid, is_square=True):
+        logger.debug("Skipping duplicate Square message %s", event.id)
+        return
 
     profile = await get_or_create_square_profile_async(event)
     chat_profile.PROFILE_STORE.record_message(profile.facts.chat_id)
@@ -105,7 +107,7 @@ async def handle_square_message(event: SquareMessage) -> None:
 
     inner = _inner_message(event.raw or {})
     related = inner.get(_FIELD_RELATED_MESSAGE_ID) or inner.get("relatedMessageId")
-    sender_name = (event.sender_display_name or "").strip() or from_mid
+    sender_name = str(event.sender_display_name or "").strip() or from_mid
     quote_prefix, attachments = await resolve_quote(related, square_chat_mid, is_square=True)
 
     if not await should_reply(

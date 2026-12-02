@@ -81,12 +81,14 @@ async def handle_talk_message(event: TalkMessage) -> None:
 
     client = get_client()
     sender_name = await resolve_talk_sender_name(client, from_mid) if client is not None else from_mid
-    record_inbound_event(
+    if not record_inbound_event(
         event,
         session_mid(event),
         is_square=False,
         sender_display_name=sender_name,
-    )
+    ):
+        logger.debug("Skipping duplicate Talk message %s", event.id)
+        return
 
     profile = await get_or_create_talk_profile_async(event)
     chat_profile.PROFILE_STORE.record_message(profile.facts.chat_id)

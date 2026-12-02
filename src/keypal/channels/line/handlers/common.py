@@ -80,8 +80,9 @@ def record_inbound_event(
     *,
     is_square: bool,
     sender_display_name: str = "",
-) -> None:
-    record_inbound(
+) -> bool:
+    sender = str(sender_display_name or getattr(event, "sender_display_name", "") or "")
+    return record_inbound(
         chat_id,
         InboundRecord(
             message_id=event.id,
@@ -91,7 +92,7 @@ def record_inbound_event(
             content_metadata=event.content_metadata or {},
             is_square=is_square,
             received_at=time.time(),
-            sender_display_name=sender_display_name or getattr(event, "sender_display_name", "") or "",
+            sender_display_name=sender,
         ),
     )
 
@@ -141,7 +142,7 @@ async def resolve_quote(
     is_from_bot = False
     quoted = lookup(chat_id, related_message_id)
     if quoted is not None:
-        sender = (quoted.sender_display_name or "").strip() or quoted.sender_mid
+        sender = str(quoted.sender_display_name or "").strip() or quoted.sender_mid
         content_type = quoted.content_type
         text = quoted.text
         metadata = quoted.content_metadata or {}

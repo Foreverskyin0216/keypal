@@ -47,11 +47,19 @@ class InboundRecord:
     sender_display_name: str = ""  # Square notification carries this; helps the agent tell people apart
 
 
-def record_inbound(chat_id: str, record: InboundRecord) -> None:
-    """Append a record. No-op on empty chat_id or message_id."""
+def record_inbound(chat_id: str, record: InboundRecord) -> bool:
+    """Append a record unless its message id is already cached.
+
+    Returns False for empty ids and duplicate deliveries, so handlers can
+    ignore an event that LINE's long poll replayed.
+    """
     if not chat_id or not record.message_id:
-        return
-    _CACHE[chat_id].append(record)
+        return False
+    bucket = _CACHE[chat_id]
+    if any(existing.message_id == record.message_id for existing in bucket):
+        return False
+    bucket.append(record)
+    return True
 
 
 def lookup(chat_id: str, message_id: str) -> InboundRecord | None:
@@ -137,7 +145,7 @@ def format_recent_prefix(
             continue
         # Prefer display name when available so the agent can tell people apart;
         # fall back to mid (which is opaque but unique).
-        sender = (r.sender_display_name or "").strip() or r.sender_mid
+        sender = str(r.sender_display_name or "").strip() or r.sender_mid
         if r.content_type == 0:
             text = (r.text or "").strip().replace("\n", " ")
             if not text:

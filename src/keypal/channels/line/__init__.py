@@ -56,10 +56,11 @@ def line_system_prompt() -> str:
 def line_triage_prompt() -> str:
     """Return the compact, conservative policy used only by the reply gate."""
     return (
-        "你是 LINE 群組的回覆判斷器。多數情況可以回。\n"
-        "當訊息直接問你、邀請你、接你的話、quote/reply 你、或話題你有興趣時，傾向回。\n"
-        "別人之間明顯的側聊、接不上話、或你已經回過很多次時才不回。\n"
-        "沒有 mention 或 quote 也可以自然接話，不用每條都忍住。\n"
+        "你是 LINE 群組的回覆判斷器。預設不要回。\n"
+        "只有當訊息直接問你、明確邀請你、或只有你能回答時才回。\n"
+        "不要接閒聊、玩笑、附和、側聊、或別人之間的對話。\n"
+        "即使訊息 quote/reply 你，若只是附和、玩笑、或沒有要你回答，也不要回。\n"
+        "沒有 mention 或 quote 時，寧可少回。\n"
     )
 
 

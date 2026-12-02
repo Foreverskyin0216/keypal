@@ -28,15 +28,6 @@ def _is_mention(text: str, bot_name: str) -> bool:
     return f"@{name}" in text or f"＠{name}" in text
 
 
-def _quote_from_bot(quote_prefix: str, bot_name: str) -> bool:
-    """True when the quoted message was sent by the assistant itself."""
-    name = bot_name.strip()
-    if not name:
-        return False
-    prefix = quote_prefix.strip()
-    return f"from {name}" in prefix or f"from {name}," in prefix
-
-
 async def should_reply(
     *,
     is_my_message: bool,
@@ -53,9 +44,9 @@ async def should_reply(
 ) -> bool:
     """Return whether the main agent should handle this message.
 
-    An explicit @mention always passes. A quote/reply of the assistant's own
-    message also passes, because that is a direct continuation. Other quotes
-    and ordinary group/Square messages go through triage.
+    An explicit @mention always passes. Quotes and ordinary group/Square
+    messages go through triage; quoting the assistant is a positive signal,
+    not an automatic reply.
     """
     if is_my_message or content_type not in (0, 1, 7):
         return False
@@ -78,13 +69,8 @@ async def should_reply(
         logger.info("[Gate] chat=%s reply=True reason=mention", chat_id)
         return True
 
-    if quote_prefix.strip() and _quote_from_bot(quote_prefix, settings.line_bot_name):
-        logger.info("[Gate] chat=%s reply=True reason=quote_bot", chat_id)
-        return True
-
     if content_type == 7:
-        # A sticker replying to the bot was already caught by quote_bot above.
-        # Other stickers stay silent unless triage explicitly accepts them.
+        # Stickers carry no text for triage; stay silent unless mentioned.
         logger.info("[Gate] chat=%s reply=False reason=sticker", chat_id)
         return False
 

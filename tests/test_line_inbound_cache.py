@@ -47,6 +47,17 @@ def test_lookup_miss_returns_none():
     assert ic.lookup(CHAT_A, "M-2") is None
 
 
+def test_duplicate_message_id_is_ignored():
+    assert ic.record_inbound(CHAT_A, _record("M-1", text="first")) is True
+    assert ic.record_inbound(CHAT_A, _record("M-1", text="replayed")) is False
+    assert ic.lookup(CHAT_A, "M-1").text == "first"
+
+
+def test_numeric_display_name_is_rendered_as_text():
+    ic.record_inbound(CHAT_A, _record("M-1", sender_display_name=123))
+    assert "from=123" in ic.format_recent_prefix(CHAT_A)
+
+
 def test_chat_isolation():
     ic.record_inbound(CHAT_A, _record("M-A"))
     ic.record_inbound(CHAT_B, _record("M-B"))
