@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from keypal.config import settings
-from keypal.services.triage import TRIAGE_SYSTEM_PROMPT, TriageService
+from keypal.services.triage import QUOTE_OF_BOT_SYSTEM_PROMPT, TRIAGE_SYSTEM_PROMPT, TriageService
 
 
 class _FakeResponse:
@@ -116,9 +116,9 @@ async def test_triage_quote_of_bot_adds_positive_bias() -> None:
     )
 
     system = fake.calls[0]["json"]["messages"][0]["content"]
-    assert "assistant's own message" in system
-    assert "default to true" in system
-    assert "Return false only when the new message is clearly unrelated" in system
+    assert system == QUOTE_OF_BOT_SYSTEM_PROMPT
+    assert "quotes the assistant's own message" in system
+    assert "Reply false only when it is clearly unrelated" in system
 
 
 async def test_triage_includes_quote_text() -> None:

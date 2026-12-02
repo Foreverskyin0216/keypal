@@ -45,6 +45,15 @@ Use the assistant's persona and boundaries, but do not let them override the
 default-silence rule. Reply with exactly one word: true or false.
 """
 
+QUOTE_OF_BOT_SYSTEM_PROMPT = """\
+You are the reply gate for a chat assistant.
+The new message quotes the assistant's own message, so it is a direct
+continuation. Reply true when it is a follow-up, question, reaction, or reply
+to the quoted message. Reply false only when it is clearly unrelated side
+chatter or not addressed to the assistant.
+Reply with exactly one word: true or false.
+"""
+
 
 @dataclass(frozen=True)
 class TriageDecision:
@@ -104,8 +113,9 @@ class TriageService:
             return TriageDecision(False, blocked)
 
         self._calls[chat_id].append(now)
-        gate_prompt = TRIAGE_SYSTEM_PROMPT
-        if system_prompt.strip():
+        if quote_of_bot:
+            gate_prompt = QUOTE_OF_BOT_SYSTEM_PROMPT
+        elif system_prompt.strip():
             gate_prompt = (
                 system_prompt.strip()
                 + "\n\n[Reply gate]\n"
@@ -117,13 +127,8 @@ class TriageService:
                 + "continuations, but ignore unrelated quotes. "
                 + "Reply with exactly one word: true or false."
             )
-        if quote_of_bot:
-            gate_prompt += (
-                "\nThe quoted message is the assistant's own message. This is a direct "
-                "continuation: default to true for this message. Return false only when the "
-                "new message is clearly unrelated to the quote, is pure side chatter, or is "
-                "not addressed to the assistant."
-            )
+        else:
+            gate_prompt = TRIAGE_SYSTEM_PROMPT
         content = (
             profile_text
             + recent_text
