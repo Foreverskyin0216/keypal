@@ -18,7 +18,7 @@ import logging
 import random
 import re
 import weakref
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from threading import Lock
@@ -442,6 +442,39 @@ async def ensure_today_rhythm(
         await asyncio.to_thread(active_store.put, rhythm)
         await asyncio.to_thread(active_store.prune, settings.rhythm_days_to_keep)
         return rhythm
+
+
+def set_today_mood(
+    mood: str,
+    *,
+    now: datetime | None = None,
+    store: RhythmStore | None = None,
+) -> DailyRhythm | None:
+    """Replace today's rhythm mood, preserving its blocks and notes.
+
+    Returns None when today's rhythm does not exist or the mood is unknown.
+    """
+    normalized = mood.strip().lower()
+    if normalized not in _MOODS:
+        return None
+    date_str = _local_now(now).date().isoformat()
+    active_store = store or _STORE
+    existing = active_store.get(date_str)
+    if existing is None:
+        return None
+    updated = replace(existing, mood=normalized, source="manual")
+    active_store.put(updated)
+    return updated
+
+
+async def set_today_mood_async(
+    mood: str,
+    *,
+    now: datetime | None = None,
+    store: RhythmStore | None = None,
+) -> DailyRhythm | None:
+    """Async wrapper for set_today_mood; keeps file I/O off the event loop."""
+    return await asyncio.to_thread(set_today_mood, mood, now=now, store=store)
 
 
 def render_rhythm(rhythm: DailyRhythm) -> str:

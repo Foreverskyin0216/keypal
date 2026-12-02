@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from keypal.config import settings
 from keypal.services import emotion
+from keypal.services.daily_rhythm import ensure_today_rhythm, set_today_mood_async
 
 if TYPE_CHECKING:
     from linepy.client.square_message import SquareMessage
@@ -43,10 +44,36 @@ MOOD_PRESETS: dict[str, tuple[float, float, float, float]] = {
     "認真": (0.25, 0.75, 0.70, 0.45),
 }
 
+RHYTHM_MOOD_PRESETS: dict[str, str] = {
+    "開心": "cheerful",
+    "happy": "cheerful",
+    "快樂": "cheerful",
+    "興奮": "cheerful",
+    "excited": "cheerful",
+    "平靜": "calm",
+    "calm": "calm",
+    "冷靜": "calm",
+    "難過": "tired",
+    "sad": "tired",
+    "傷心": "tired",
+    "累": "tired",
+    "tired": "tired",
+    "疲倦": "tired",
+    "生氣": "restless",
+    "angry": "restless",
+    "憤怒": "restless",
+    "撒嬌": "cheerful",
+    "clingy": "cheerful",
+    "專心": "focused",
+    "focused": "focused",
+    "認真": "focused",
+}
+
 _HELP = (
     "用法：/mood 開心、/mood 平靜、/mood 難過、/mood 興奮、"
     "/mood 累、/mood 生氣、/mood 撒嬌、/mood 專心\n"
-    "也可以 /mood 0.8 0.7 0.6 0.8（心情值/能量/耐心/溫暖）"
+    "也可以 /mood 0.8 0.7 0.6 0.8（心情值/能量/耐心/溫暖）\n"
+    "設定會同步更新今日節奏心情。"
 )
 
 
@@ -93,6 +120,27 @@ def _state_lines(state: emotion.EmotionState) -> list[str]:
     ]
 
 
+def _rhythm_mood_for_values(valence: float, energy: float, patience: float, warmth: float) -> str:
+    """Pick a daily-rhythm mood that matches explicit emotion values."""
+    if energy <= 0.30:
+        return "tired"
+    if valence >= 0.35:
+        return "cheerful"
+    if valence <= -0.35:
+        return "restless"
+    if energy >= 0.70:
+        return "focused"
+    return "calm"
+
+
+async def _set_rhythm_mood(mood: str) -> str | None:
+    rhythm = await ensure_today_rhythm()
+    if rhythm is None:
+        return None
+    updated = await set_today_mood_async(mood)
+    return updated.mood if updated is not None else None
+
+
 async def _reply(event: TalkMessage | SquareMessage, text: str, *, is_square: bool) -> None:
     if is_square:
         await event.reply(text=text)  # type: ignore[arg-type]
@@ -113,15 +161,19 @@ async def mood_chat(
         return
 
     argument = argument.strip()
-    if not argument or argument.lower() in {"list", "help", "?", "指令"}:
+    key = argument.lower()
+    if not argument or key in {"list", "help", "?", "指令"}:
         state = await emotion.get_state_async(chat_id)
+        rhythm = await ensure_today_rhythm()
         lines = ["現在的心情喵：", *_state_lines(state)]
-        if argument.lower() in {"list", "help", "?", "指令"}:
+        if rhythm is not None:
+            lines.append(f"・今日節奏心情 {rhythm.mood}")
+        if key in {"list", "help", "?", "指令"}:
             lines.extend(["", _HELP])
         await _reply(event, "\n".join(lines), is_square=is_square)
         return
 
-    values = MOOD_PRESETS.get(argument.lower())
+    values = MOOD_PRESETS.get(key)
     if values is not None:
         state = await emotion.set_state_async(
             chat_id,
@@ -130,12 +182,13 @@ async def mood_chat(
             patience=values[2],
             warmth=values[3],
         )
+        rhythm_mood = RHYTHM_MOOD_PRESETS.get(key) or _rhythm_mood_for_values(*values)
+        updated_mood = await _set_rhythm_mood(rhythm_mood)
         logger.info("LINE /mood set to %s for %s", argument, chat_id[:16])
-        await _reply(
-            event,
-            "\n".join(["心情調整完成喵♡", *_state_lines(state)]),
-            is_square=is_square,
-        )
+        lines = ["心情調整完成喵♡", *_state_lines(state)]
+        if updated_mood is not None:
+            lines.append(f"・今日節奏心情 {updated_mood}")
+        await _reply(event, "\n".join(lines), is_square=is_square)
         return
 
     numeric = _parse_numbers(argument)
@@ -147,12 +200,13 @@ async def mood_chat(
             patience=numeric[2],
             warmth=numeric[3],
         )
+        rhythm_mood = _rhythm_mood_for_values(*numeric)
+        updated_mood = await _set_rhythm_mood(rhythm_mood)
         logger.info("LINE /mood set to numeric values for %s", chat_id[:16])
-        await _reply(
-            event,
-            "\n".join(["心情調整完成喵♡", *_state_lines(state)]),
-            is_square=is_square,
-        )
+        lines = ["心情調整完成喵♡", *_state_lines(state)]
+        if updated_mood is not None:
+            lines.append(f"・今日節奏心情 {updated_mood}")
+        await _reply(event, "\n".join(lines), is_square=is_square)
         return
 
     await _reply(event, "\n".join(["看不懂這個心情喵～", _HELP]), is_square=is_square)
