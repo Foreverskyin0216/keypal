@@ -28,6 +28,7 @@ from keypal.channels.line.inbound_cache import (
     last_agent_message_id,
     mark_agent_message,
 )
+from keypal.channels.line.mood import mood_chat, parse_mood_command
 from keypal.channels.line.profile import get_or_create_square_profile_async, profile_prefix
 from keypal.channels.line.reply_gate import should_reply
 from keypal.config import settings
@@ -82,6 +83,11 @@ async def handle_square_message(event: SquareMessage) -> None:
             await event.reply(text=await build_info_text(square_chat_mid, profile))
         except Exception:
             logger.exception("Failed to send /info report")
+        return
+
+    mood_argument = parse_mood_command(text, settings.line_bot_name)
+    if mood_argument is not None:
+        await mood_chat(square_chat_mid, mood_argument, event=event, is_square=True)
         return
 
     if is_reset_command(text, settings.line_bot_name):

@@ -313,3 +313,53 @@ async def update_state_async(
 ) -> EmotionState:
     """Async wrapper for update_state; keeps file I/O off the event loop."""
     return await asyncio.to_thread(update_state, chat_id, event, rhythm=rhythm, now=now, store=store)
+
+
+def set_state(
+    chat_id: str,
+    *,
+    valence: float,
+    energy: float,
+    patience: float,
+    warmth: float,
+    now: datetime | None = None,
+    store: EmotionStore | None = None,
+) -> EmotionState:
+    """Set all four emotional dimensions directly and persist them."""
+    timestamp = _now(now)
+    updated = EmotionState(
+        valence=_clamp(float(valence), -1.0, 1.0),
+        energy=_clamp(float(energy), 0.0, 1.0),
+        patience=_clamp(float(patience), 0.0, 1.0),
+        warmth=_clamp(float(warmth), 0.0, 1.0),
+    )
+    iso = timestamp.isoformat()
+    (store or _STORE).put(
+        chat_id,
+        _GlobalEmotion(valence=updated.valence, energy=updated.energy, updated_at=iso),
+        _ChatEmotion(patience=updated.patience, warmth=updated.warmth, updated_at=iso),
+    )
+    return updated
+
+
+async def set_state_async(
+    chat_id: str,
+    *,
+    valence: float,
+    energy: float,
+    patience: float,
+    warmth: float,
+    now: datetime | None = None,
+    store: EmotionStore | None = None,
+) -> EmotionState:
+    """Async wrapper for set_state; keeps file I/O off the event loop."""
+    return await asyncio.to_thread(
+        set_state,
+        chat_id,
+        valence=valence,
+        energy=energy,
+        patience=patience,
+        warmth=warmth,
+        now=now,
+        store=store,
+    )

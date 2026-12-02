@@ -30,6 +30,7 @@ from keypal.channels.line.inbound_cache import (
     mark_agent_message,
 )
 from keypal.channels.line.mentions import resolve_talk_sender_name
+from keypal.channels.line.mood import mood_chat, parse_mood_command
 from keypal.channels.line.profile import get_or_create_talk_profile_async, profile_prefix
 from keypal.channels.line.reply_gate import should_reply
 from keypal.config import settings
@@ -109,6 +110,11 @@ async def handle_talk_message(event: TalkMessage) -> None:
             await event.reply(await build_info_text(session_mid(event), profile))
         except Exception:
             logger.exception("Failed to send /info report")
+        return
+
+    mood_argument = parse_mood_command(text, settings.line_bot_name)
+    if mood_argument is not None:
+        await mood_chat(session_mid(event), mood_argument, event=event, is_square=False)
         return
 
     if is_reset_command(text, settings.line_bot_name):
