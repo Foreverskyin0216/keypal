@@ -34,6 +34,20 @@ async def test_reset_chat_services_purges_session_and_caches(monkeypatch) -> Non
     assert "c_chat" not in line_module._registry
 
 
+async def test_reset_chat_services_purges_when_service_was_reaped(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(line_module, "_registry", {})
+    monkeypatch.setattr(omp_chat, "OMP_SESSION_ROOT", tmp_path)
+    (tmp_path / "line-c_chat-1").mkdir()
+    clear_chat = MagicMock()
+    monkeypatch.setattr(inbound_cache, "clear_chat", clear_chat)
+    monkeypatch.setattr(chat_profile.PROFILE_STORE, "clear_summary", MagicMock())
+
+    await line_module.reset_chat_services("c_chat", purge=True)
+
+    assert not (tmp_path / "line-c_chat-1").exists()
+    clear_chat.assert_called_once_with("c_chat")
+
+
 async def test_reset_chat_services_default_only_shuts_down(monkeypatch) -> None:
     service = _FakeService()
     clear_chat = MagicMock()

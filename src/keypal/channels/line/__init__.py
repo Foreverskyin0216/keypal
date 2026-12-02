@@ -124,7 +124,12 @@ async def reset_chat_services(chat_id: str, *, purge: bool = False) -> None:
     if purge:
         from keypal.channels.line.inbound_cache import clear_chat
         from keypal.services.chat_profile import PROFILE_STORE
+        from keypal.services.omp_chat import purge_session_prefix
 
+        if svc is None:
+            # The service may have been reaped while idle; purge its on-disk
+            # sessions directly so /reset still cannot resume old context.
+            await purge_session_prefix(f"line-{chat_id}")
         clear_chat(chat_id)
         PROFILE_STORE.clear_summary(chat_id)
     _last_used.pop(chat_id, None)

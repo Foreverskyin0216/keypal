@@ -71,6 +71,14 @@ def _normalize_tools(tools: list[str] | None) -> list[str] | None:
     return normalized
 
 
+async def purge_session_prefix(session_prefix: str) -> None:
+    """Delete all on-disk sessions for one chat/session prefix."""
+    safe_prefix = _SESSION_SAFE.sub("_", session_prefix).strip("._-") or "chat"
+    for path in OMP_SESSION_ROOT.glob(f"{safe_prefix}-*"):
+        if path.is_dir():
+            await asyncio.to_thread(shutil.rmtree, path, ignore_errors=True)
+
+
 def _session_dir(prefix: str, user_id: int) -> Path:
     """Return the stable session dir, reusing the largest legacy dir if needed."""
     stable = OMP_SESSION_ROOT / f"{prefix}-{user_id}"
@@ -440,10 +448,7 @@ class OmpChatService:
         the current chat's sessions (including legacy hash directories).
         """
         await self.shutdown()
-        safe_prefix = _SESSION_SAFE.sub("_", self._session_prefix).strip("._-") or "chat"
-        for path in OMP_SESSION_ROOT.glob(f"{safe_prefix}-*"):
-            if path.is_dir():
-                await asyncio.to_thread(shutil.rmtree, path, ignore_errors=True)
+        await purge_session_prefix(self._session_prefix)
 
     async def shutdown(self) -> None:
         for user_id in list(self._clients):
