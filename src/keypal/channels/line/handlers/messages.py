@@ -109,7 +109,7 @@ async def handle_talk_message(event: TalkMessage) -> None:
             logger.exception("Failed to send /info report")
         return
 
-    if is_reset_command(text):
+    if is_reset_command(text, settings.line_bot_name):
         from keypal.channels.line import reset_chat_services
 
         await reset_chat_services(session_mid(event), purge=True)

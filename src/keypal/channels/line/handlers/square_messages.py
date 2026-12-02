@@ -82,7 +82,7 @@ async def handle_square_message(event: SquareMessage) -> None:
             logger.exception("Failed to send /info report")
         return
 
-    if is_reset_command(text):
+    if is_reset_command(text, settings.line_bot_name):
         try:
             is_my = await event.is_my_message()
         except Exception:

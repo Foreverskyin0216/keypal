@@ -64,8 +64,14 @@ def session_mid(event: TalkMessage) -> str:
     return event.from_mid
 
 
-def is_reset_command(text: str) -> bool:
-    return text.strip().lower() in RESET_COMMANDS
+def is_reset_command(text: str, bot_name: str | None = None) -> bool:
+    """Return True for /reset or Chinese equivalents, with an optional mention."""
+    name = (bot_name if bot_name is not None else settings.line_bot_name).strip()
+    mentions = (f"@{name}", f"＠{name}") if name else ()
+    normalized = text
+    for token in mentions:
+        normalized = normalized.replace(token, "")
+    return normalized.strip().lower() in RESET_COMMANDS
 
 
 def record_inbound_event(

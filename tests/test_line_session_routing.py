@@ -94,6 +94,12 @@ def test_square_reset_detection(text, expected):
     assert sq_h._is_reset_command(text) is expected
 
 
+def test_reset_detection_strips_bot_mention():
+    assert talk_h._is_reset_command("@芊鈴 /reset", "芊鈴")
+    assert talk_h._is_reset_command("＠芊鈴 重置對話", "芊鈴")
+    assert not talk_h._is_reset_command("@芊鈴 /reset extra", "芊鈴")
+
+
 def test_mid_to_user_id_is_process_stable():
     """Session ids must not depend on Python's per-process hash salt."""
     assert talk_h._mid_to_user_id("c_groupX") == 772492665772417
