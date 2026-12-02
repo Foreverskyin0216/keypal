@@ -2,13 +2,15 @@
 
 DMs always pass. Group/Square messages are decided by the cheap triage model,
 except that an explicit @mention or a quote/reply of the assistant itself
-always passes. Other quotes go through triage; non-mentioned messages rely on
-the triage prompt's default-silence rule rather than a forced cooldown.
+passes automatically. Quote auto-replies have a short per-chat cooldown so a
+busy thread cannot turn every message into a reply; after the cooldown the
+quote still goes through triage.
 """
 
 from __future__ import annotations
 
 import logging
+import time
 
 from keypal.channels.line.inbound_cache import format_recent_prefix
 from keypal.channels.line.profile import profile_prefix
@@ -19,6 +21,8 @@ from keypal.services.triage import TriageService
 logger = logging.getLogger(__name__)
 
 _triage = TriageService()
+_QUOTE_AUTO_COOLDOWN_SECONDS = 20.0
+_last_quote_auto: dict[str, float] = {}
 
 
 def _is_mention(text: str, bot_name: str) -> bool:
@@ -26,6 +30,15 @@ def _is_mention(text: str, bot_name: str) -> bool:
     if not name:
         return False
     return f"@{name}" in text or f"＠{name}" in text
+
+
+def _quote_from_bot(quote_prefix: str, bot_name: str) -> bool:
+    """True when the quoted message was sent by the assistant itself."""
+    name = bot_name.strip()
+    if not name:
+        return False
+    prefix = quote_prefix.strip()
+    return f"from {name}" in prefix or f"from {name}," in prefix
 
 
 async def should_reply(
@@ -44,9 +57,9 @@ async def should_reply(
 ) -> bool:
     """Return whether the main agent should handle this message.
 
-    An explicit @mention always passes. Quotes and ordinary group/Square
-    messages go through triage; quoting the assistant is a positive signal,
-    not an automatic reply.
+    An explicit @mention always passes. A quote of the assistant passes
+    automatically once per cooldown window; ordinary quotes and messages go
+    through triage.
     """
     if is_my_message or content_type not in (0, 1, 7):
         return False
@@ -73,6 +86,15 @@ async def should_reply(
         # Stickers carry no text for triage; stay silent unless mentioned.
         logger.info("[Gate] chat=%s reply=False reason=sticker", chat_id)
         return False
+
+    if quote_prefix.strip() and _quote_from_bot(quote_prefix, settings.line_bot_name):
+        now = time.monotonic()
+        last = _last_quote_auto.get(chat_id, 0.0)
+        if now - last >= _QUOTE_AUTO_COOLDOWN_SECONDS:
+            _last_quote_auto[chat_id] = now
+            logger.info("[Gate] chat=%s reply=True reason=quote_bot", chat_id)
+            return True
+        logger.info("[Gate] chat=%s quote_bot cooldown; using triage", chat_id)
 
     if content_type == 1 and not quote_prefix.strip():
         logger.info("[Gate] chat=%s reply=False reason=unquoted_image", chat_id)
