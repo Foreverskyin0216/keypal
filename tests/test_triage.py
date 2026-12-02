@@ -117,8 +117,8 @@ async def test_triage_quote_of_bot_adds_positive_bias() -> None:
 
     system = fake.calls[0]["json"]["messages"][0]["content"]
     assert "assistant's own message" in system
-    assert "lean toward true" in system
-    assert "Still return false for unrelated side chatter" in system
+    assert "default to true" in system
+    assert "Return false only when the new message is clearly unrelated" in system
 
 
 async def test_triage_includes_quote_text() -> None:

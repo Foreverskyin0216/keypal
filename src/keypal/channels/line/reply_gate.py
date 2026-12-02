@@ -83,6 +83,13 @@ async def should_reply(
         return False
 
     quote_of_bot = bool(quote_prefix.strip() and _quote_from_bot(quote_prefix, settings.line_bot_name))
+    if quote_prefix.strip():
+        logger.info(
+            "[Gate] chat=%s quote_of_bot=%s quote=%s",
+            chat_id,
+            quote_of_bot,
+            quote_prefix.replace("\n", " ")[:120],
+        )
 
     if content_type == 1 and not quote_prefix.strip():
         logger.info("[Gate] chat=%s reply=False reason=unquoted_image", chat_id)

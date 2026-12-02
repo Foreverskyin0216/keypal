@@ -119,9 +119,10 @@ class TriageService:
             )
         if quote_of_bot:
             gate_prompt += (
-                "\nThe quoted message is the assistant's own message. Treat this as a direct "
-                "continuation: lean toward true when the new message is a follow-up, question, "
-                "reaction, or reply to it. Still return false for unrelated side chatter."
+                "\nThe quoted message is the assistant's own message. This is a direct "
+                "continuation: default to true for this message. Return false only when the "
+                "new message is clearly unrelated to the quote, is pure side chatter, or is "
+                "not addressed to the assistant."
             )
         content = (
             profile_text
