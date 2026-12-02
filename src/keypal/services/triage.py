@@ -92,6 +92,7 @@ class TriageService:
         new_message: str,
         system_prompt: str = "",
         quote_text: str = "",
+        quote_of_bot: bool = False,
     ) -> TriageDecision:
         """Return whether the assistant should reply to this message."""
         if not self.enabled:
@@ -115,6 +116,12 @@ class TriageService:
                 + "signal; lean toward true for follow-ups, questions, reactions, or "
                 + "continuations, but ignore unrelated quotes. "
                 + "Reply with exactly one word: true or false."
+            )
+        if quote_of_bot:
+            gate_prompt += (
+                "\nThe quoted message is the assistant's own message. Treat this as a direct "
+                "continuation: lean toward true when the new message is a follow-up, question, "
+                "reaction, or reply to it. Still return false for unrelated side chatter."
             )
         content = (
             profile_text

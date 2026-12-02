@@ -101,6 +101,26 @@ async def test_triage_uses_persona_system_prompt() -> None:
     assert "Reply with exactly one word: true or false." in system
 
 
+async def test_triage_quote_of_bot_adds_positive_bias() -> None:
+    fake = _FakeHTTP({"choices": [{"message": {"content": "true"}}]})
+    service = TriageService(http_client=fake)  # type: ignore[arg-type]
+
+    await service.decide(
+        chat_id="c_group",
+        profile_text="profile",
+        recent_text="recent",
+        quote_text="[Replied-to message from 芊鈴]: context\n\n",
+        quote_of_bot=True,
+        new_message="[Bob]: 所以你的意思是？",
+        system_prompt="PERSONA PROMPT",
+    )
+
+    system = fake.calls[0]["json"]["messages"][0]["content"]
+    assert "assistant's own message" in system
+    assert "lean toward true" in system
+    assert "Still return false for unrelated side chatter" in system
+
+
 async def test_triage_includes_quote_text() -> None:
     fake = _FakeHTTP({"choices": [{"message": {"content": "false"}}]})
     service = TriageService(http_client=fake)  # type: ignore[arg-type]

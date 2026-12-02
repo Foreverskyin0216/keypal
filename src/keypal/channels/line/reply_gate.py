@@ -2,15 +2,12 @@
 
 DMs always pass. Group/Square messages are decided by the cheap triage model,
 except that an explicit @mention or a quote/reply of the assistant itself
-passes automatically. Quote auto-replies have a short per-chat cooldown so a
-busy thread cannot turn every message into a reply; after the cooldown the
-quote still goes through triage.
+passes automatically. Other quotes go through triage.
 """
 
 from __future__ import annotations
 
 import logging
-import time
 
 from keypal.channels.line.inbound_cache import format_recent_prefix
 from keypal.channels.line.profile import profile_prefix
@@ -21,8 +18,6 @@ from keypal.services.triage import TriageService
 logger = logging.getLogger(__name__)
 
 _triage = TriageService()
-_QUOTE_AUTO_COOLDOWN_SECONDS = 20.0
-_last_quote_auto: dict[str, float] = {}
 
 
 def _is_mention(text: str, bot_name: str) -> bool:
@@ -57,9 +52,9 @@ async def should_reply(
 ) -> bool:
     """Return whether the main agent should handle this message.
 
-    An explicit @mention always passes. A quote of the assistant passes
-    automatically once per cooldown window; ordinary quotes and messages go
-    through triage.
+    An explicit @mention always passes. Quotes still go through triage; a
+    quote of the assistant gets an extra positive bias because it is a direct
+    continuation.
     """
     if is_my_message or content_type not in (0, 1, 7):
         return False
@@ -87,14 +82,7 @@ async def should_reply(
         logger.info("[Gate] chat=%s reply=False reason=sticker", chat_id)
         return False
 
-    if quote_prefix.strip() and _quote_from_bot(quote_prefix, settings.line_bot_name):
-        now = time.monotonic()
-        last = _last_quote_auto.get(chat_id, 0.0)
-        if now - last >= _QUOTE_AUTO_COOLDOWN_SECONDS:
-            _last_quote_auto[chat_id] = now
-            logger.info("[Gate] chat=%s reply=True reason=quote_bot", chat_id)
-            return True
-        logger.info("[Gate] chat=%s quote_bot cooldown; using triage", chat_id)
+    quote_of_bot = bool(quote_prefix.strip() and _quote_from_bot(quote_prefix, settings.line_bot_name))
 
     if content_type == 1 and not quote_prefix.strip():
         logger.info("[Gate] chat=%s reply=False reason=unquoted_image", chat_id)
@@ -110,6 +98,7 @@ async def should_reply(
         profile_text=profile_prefix(profile),
         recent_text=recent,
         quote_text=quote_prefix,
+        quote_of_bot=quote_of_bot,
         new_message=new_message,
         system_prompt=system_prompt,
     )

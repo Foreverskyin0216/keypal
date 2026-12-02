@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from keypal.channels.line import reply_gate
 from keypal.channels.line.reply_gate import should_reply
 from keypal.config import settings
@@ -19,11 +17,6 @@ class _FakeTriage:
     async def decide(self, **kwargs) -> TriageDecision:
         self.calls.append(kwargs)
         return TriageDecision(self.reply, "model", 1.0 if self.reply else 0.0)
-
-
-@pytest.fixture(autouse=True)
-def _clear_quote_cooldown():
-    reply_gate._last_quote_auto.clear()
 
 
 def _profile(chat_type: str = "group") -> ChatProfile:
@@ -177,6 +170,7 @@ async def test_quote_goes_through_triage(monkeypatch) -> None:
     assert result is False
     assert len(fake.calls) == 1
     assert fake.calls[0]["quote_text"].startswith("[Replied-to message from Alice]")
+    assert fake.calls[0]["quote_of_bot"] is False
 
 
 def test_triage_prompt_is_compact_and_conservative() -> None:
@@ -201,7 +195,7 @@ async def test_dm_image_passes_without_triage(monkeypatch) -> None:
     assert fake.calls == []
 
 
-async def test_quote_of_bot_passes_without_triage(monkeypatch) -> None:
+async def test_quote_of_bot_goes_through_triage_with_bias(monkeypatch) -> None:
     fake = _FakeTriage(False)
     monkeypatch.setattr(reply_gate, "_triage", fake)
     monkeypatch.setattr(settings, "profile_policy_group", "balanced")
@@ -209,23 +203,10 @@ async def test_quote_of_bot_passes_without_triage(monkeypatch) -> None:
 
     result = await should_reply(**_kwargs(_profile(), quote_prefix=quote))
 
-    assert result is True
-    assert fake.calls == []
-
-
-async def test_quote_of_bot_uses_triage_during_cooldown(monkeypatch) -> None:
-    fake = _FakeTriage(False)
-    monkeypatch.setattr(reply_gate, "_triage", fake)
-    monkeypatch.setattr(settings, "profile_policy_group", "balanced")
-    quote = f"[Replied-to message from {settings.line_bot_name}]: context\n\n"
-
-    first = await should_reply(**_kwargs(_profile(), quote_prefix=quote))
-    second = await should_reply(**_kwargs(_profile(), quote_prefix=quote))
-
-    assert first is True
-    assert second is False
+    assert result is False
     assert len(fake.calls) == 1
     assert fake.calls[0]["quote_text"] == quote
+    assert fake.calls[0]["quote_of_bot"] is True
 
 
 async def test_quoted_other_sticker_goes_through_triage(monkeypatch) -> None:
