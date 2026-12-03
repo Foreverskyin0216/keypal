@@ -218,6 +218,8 @@ def test_line_host_tools_registered() -> None:
     assert {
         "react_to_message",
         "send_whale_image",
+        "web_read",
+        "send_image_url",
         "create_note",
         "list_notes",
         "read_note",

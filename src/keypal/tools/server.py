@@ -20,6 +20,7 @@ from keypal.tools.line.members import _list_chat_members
 from keypal.tools.line.notes import _create_note, _delete_note, _list_notes, _react_note, _read_note
 from keypal.tools.line.state import _update_chat_profile, _update_emotion
 from keypal.tools.line.threads import _open_thread
+from keypal.tools.line.web import _send_image_url, _web_read
 
 logger = logging.getLogger(__name__)
 
@@ -151,6 +152,30 @@ KEYPAL_LINE_TOOL_SPECS: tuple[LineToolSpec, ...] = (
         parameters={"name": str, "caption": str},
         handler=_send_whale_image,
         required=("name",),
+    ),
+    LineToolSpec(
+        name="web_read",
+        description=(
+            "Read a URL when OMP's normal read/WebFetch returns empty, needs JavaScript, "
+            "or is a social post. Uses X oEmbed, Instagram post embeds, Facebook post "
+            "embeds, then Jina Reader for generic pages. Returns text plus image URLs. "
+            "Dcard/Cloudflare pages may still be blocked. Use send_image_url to post "
+            "one of the returned images. LINE-only."
+        ),
+        parameters={"url": str},
+        handler=_web_read,
+        required=("url",),
+    ),
+    LineToolSpec(
+        name="send_image_url",
+        description=(
+            "Download a public PNG/JPEG image URL and send it to the current LINE chat. "
+            "Use after web_read returns an image URL, or when the user asks to see an "
+            "image from a page. Only public http(s) URLs; max 5MB. caption is optional."
+        ),
+        parameters={"url": str, "caption": str},
+        handler=_send_image_url,
+        required=("url",),
     ),
     LineToolSpec(
         name="create_note",
