@@ -9,6 +9,7 @@ image upload path.
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import html
 import ipaddress
@@ -30,6 +31,9 @@ JINA_READER = "https://r.jina.ai/"
 MAX_TEXT_CHARS = 7000
 MAX_IMAGES = 8
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
+# RPC host-tool result frames are capped at 1 MiB; keep base64 plus metadata
+# comfortably below that so the image reaches the model intact.
+MAX_VISION_IMAGE_BYTES = 700_000
 _USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 )
@@ -137,6 +141,8 @@ def _site_kind(url: str) -> str:
         return "instagram"
     if host in {"facebook.com", "www.facebook.com", "m.facebook.com", "mbasic.facebook.com"}:
         return "facebook"
+    if host in {"threads.com", "www.threads.com", "threads.net", "www.threads.net"}:
+        return "threads"
     if host == "dcard.tw" or host.endswith(".dcard.tw"):
         return "dcard"
     return "generic"
@@ -241,6 +247,28 @@ async def _read_facebook(client: httpx.AsyncClient, url: str) -> WebReadResult |
     return WebReadResult("facebook", result.title or "Facebook post", result.content, result.image_urls)
 
 
+async def _read_threads(client: httpx.AsyncClient, url: str) -> WebReadResult | None:
+    """Threads pages expose signed CDN image URLs through Jina Reader."""
+    result = await _read_jina(client, url)
+    content = result.content
+    # Jina prepends the Threads navigation shell. The post author's avatar is
+    # the first stable marker; start reading after it.
+    profile = re.search(
+        r"\[!\[Image[^\]]*profile picture[^\]]*\]\([^)]+\)\]\([^)]+\)",
+        content,
+        flags=re.IGNORECASE,
+    )
+    if profile is None:
+        profile = re.search(r"!\[Image[^\]]*profile picture[^\]]*\]\([^)]+\)", content, flags=re.IGNORECASE)
+    if profile:
+        content = content[profile.end() :].lstrip()
+    for marker in ("Log in or sign up for Threads", "Say more with Threads"):
+        if marker in content:
+            content = content.split(marker, 1)[0].rstrip()
+    post_images = tuple(image for image in result.image_urls if "/v/t51.82787-15/" in image)
+    return WebReadResult("threads", result.title or "Threads post", content, post_images[:MAX_IMAGES])
+
+
 def _format_result(result: WebReadResult) -> str:
     lines = [f"[web_read] site={result.site}"]
     if result.title:
@@ -271,6 +299,10 @@ async def read_web(url: str, *, http_client: httpx.AsyncClient | None = None) ->
             result = await _read_facebook(client, url)
             if result is not None:
                 return result
+        if kind == "threads":
+            result = await _read_threads(client, url)
+            if result is not None:
+                return result
 
         try:
             return await _read_jina(client, url)
@@ -285,7 +317,12 @@ async def read_web(url: str, *, http_client: httpx.AsyncClient | None = None) ->
                 raise jina_error from None
 
 
-async def _download_image(url: str, *, http_client: httpx.AsyncClient | None = None) -> DownloadedImage:
+async def _download_image(
+    url: str,
+    *,
+    http_client: httpx.AsyncClient | None = None,
+    max_bytes: int = MAX_IMAGE_BYTES,
+) -> DownloadedImage:
     async with _http_client(http_client) as client:
         current = url
         for _ in range(5):
@@ -306,8 +343,8 @@ async def _download_image(url: str, *, http_client: httpx.AsyncClient | None = N
                 total = 0
                 async for chunk in response.aiter_bytes():
                     total += len(chunk)
-                    if total > MAX_IMAGE_BYTES:
-                        raise WebReadError("Image exceeds the 5MB LINE limit.")
+                    if total > max_bytes:
+                        raise WebReadError(f"Image exceeds the {max_bytes // 1000}KB limit.")
                     chunks.append(chunk)
                 data = b"".join(chunks)
                 if not data:
@@ -337,6 +374,34 @@ async def _web_read(args: dict) -> dict:
         logger.exception("web_read failed for %s", url[:120])
         return _error(f"web_read failed: {exc}")
     return _ok(_format_result(result))
+
+
+async def _web_read_image(args: dict) -> dict:
+    ctx = _line_ctx()
+    if isinstance(ctx, dict):
+        return ctx
+    url = str(args.get("url", "")).strip()
+    if not url:
+        return _error("url is required.")
+    try:
+        image = await _download_image(url, max_bytes=MAX_VISION_IMAGE_BYTES)
+    except WebReadError as exc:
+        return _error(str(exc))
+    except Exception as exc:
+        logger.exception("web_read_image failed for %s", url[:120])
+        return _error(f"web_read_image failed: {exc}")
+
+    mime = "image/png" if image.data.startswith(b"\x89PNG") else "image/jpeg"
+    return {
+        "content": [
+            {"type": "text", "text": f"Image from {url} ({len(image.data)} bytes)."},
+            {
+                "type": "image",
+                "data": base64.b64encode(image.data).decode("ascii"),
+                "mimeType": mime,
+            },
+        ]
+    }
 
 
 async def _send_image_url(args: dict) -> dict:

@@ -20,7 +20,7 @@ from keypal.tools.line.members import _list_chat_members
 from keypal.tools.line.notes import _create_note, _delete_note, _list_notes, _react_note, _read_note
 from keypal.tools.line.state import _update_chat_profile, _update_emotion
 from keypal.tools.line.threads import _open_thread
-from keypal.tools.line.web import _send_image_url, _web_read
+from keypal.tools.line.web import _send_image_url, _web_read, _web_read_image
 
 logger = logging.getLogger(__name__)
 
@@ -164,6 +164,19 @@ KEYPAL_LINE_TOOL_SPECS: tuple[LineToolSpec, ...] = (
         ),
         parameters={"url": str},
         handler=_web_read,
+        required=("url",),
+    ),
+    LineToolSpec(
+        name="web_read_image",
+        description=(
+            "Download a public image URL and return it to you as an actual image "
+            "block so you can inspect its contents. Use it when the user asks what "
+            "is in a page image, or after web_read returns image URLs. Max 700KB "
+            "so it fits the RPC frame; use send_image_url for larger chat uploads. "
+            "Threads media usually needs a signed URL or API token."
+        ),
+        parameters={"url": str},
+        handler=_web_read_image,
         required=("url",),
     ),
     LineToolSpec(

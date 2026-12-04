@@ -86,6 +86,33 @@ async def test_facebook_post_uses_plugin_embed(monkeypatch) -> None:
     assert "https://scontent.example.com/post.jpg" in result.image_urls
 
 
+async def test_threads_post_uses_jina_signed_images(monkeypatch) -> None:
+    monkeypatch.setattr(web, "ensure_public_url", AsyncMock())
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert "r.jina.ai/https://www.threads.com/@openai/post/ABC123/" in str(request.url)
+        return httpx.Response(
+            200,
+            text=(
+                "Title: Threads post\n\nMarkdown Content:\n"
+                "![avatar](https://scontent.example.com/v/t51.82787-19/avatar.jpg)\n"
+                "![post](https://scontent.example.com/v/t51.82787-15/post.jpg)\n"
+                "Post text\nLog in or sign up for Threads\nfooter"
+            ),
+        )
+
+    async with _mock_client(handler) as client:
+        result = await web.read_web(
+            "https://www.threads.com/@openai/post/ABC123/",
+            http_client=client,
+        )
+
+    assert result.site == "threads"
+    assert "Post text" in result.content
+    assert "footer" not in result.content
+    assert result.image_urls == ("https://scontent.example.com/v/t51.82787-15/post.jpg",)
+
+
 async def test_dcard_block_is_reported(monkeypatch) -> None:
     monkeypatch.setattr(web, "ensure_public_url", AsyncMock())
 
@@ -128,6 +155,25 @@ async def test_download_image_accepts_jpeg(monkeypatch) -> None:
 
     assert image.data == JPEG
     assert image.filename == "photo.jpg"
+
+
+async def test_web_read_image_returns_image_block(monkeypatch) -> None:
+    ctx = ChannelContext(channel="line", chat_id="m" + "1" * 32, user_id="u" + "2" * 32, raw=object())
+    monkeypatch.setattr(
+        web,
+        "_download_image",
+        AsyncMock(return_value=web.DownloadedImage(data=JPEG, filename="photo.jpg")),
+    )
+
+    with bind(ctx):
+        result = await web._web_read_image({"url": "https://example.com/photo.jpg"})
+
+    assert result.get("is_error") is None
+    blocks = result["content"]
+    assert blocks[0]["type"] == "text"
+    assert blocks[1]["type"] == "image"
+    assert blocks[1]["mimeType"] == "image/jpeg"
+    assert blocks[1]["data"]
 
 
 async def test_send_image_url_uses_line_upload(monkeypatch) -> None:

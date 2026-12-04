@@ -219,6 +219,7 @@ def test_line_host_tools_registered() -> None:
         "react_to_message",
         "send_whale_image",
         "web_read",
+        "web_read_image",
         "send_image_url",
         "create_note",
         "list_notes",
