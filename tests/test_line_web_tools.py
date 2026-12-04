@@ -157,6 +157,30 @@ async def test_download_image_accepts_jpeg(monkeypatch) -> None:
     assert image.filename == "photo.jpg"
 
 
+async def test_web_read_attaches_first_image(monkeypatch) -> None:
+    ctx = ChannelContext(channel="line", chat_id="m" + "1" * 32, user_id="u" + "2" * 32, raw=object())
+    result = web.WebReadResult(
+        site="threads",
+        title="Threads post",
+        content="Post text",
+        image_urls=("https://scontent.example.com/post.jpg",),
+    )
+    monkeypatch.setattr(web, "read_web", AsyncMock(return_value=result))
+    monkeypatch.setattr(
+        web,
+        "_download_image",
+        AsyncMock(return_value=web.DownloadedImage(data=JPEG, filename="post.jpg")),
+    )
+
+    with bind(ctx):
+        payload = await web._web_read({"url": "https://www.threads.com/@x/post/1"})
+
+    assert payload.get("is_error") is None
+    assert payload["content"][0]["type"] == "text"
+    assert payload["content"][1]["type"] == "image"
+    assert payload["content"][1]["mimeType"] == "image/jpeg"
+
+
 async def test_web_read_image_returns_image_block(monkeypatch) -> None:
     ctx = ChannelContext(channel="line", chat_id="m" + "1" * 32, user_id="u" + "2" * 32, raw=object())
     monkeypatch.setattr(

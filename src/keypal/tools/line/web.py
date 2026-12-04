@@ -22,7 +22,7 @@ from urllib.parse import quote, urljoin, urlparse
 
 import httpx
 
-from keypal.tools.line.common import _error, _line_ctx, _ok
+from keypal.tools.line.common import _error, _line_ctx
 from keypal.tools.line.images import send_line_image_bytes
 
 logger = logging.getLogger(__name__)
@@ -280,6 +280,24 @@ def _format_result(result: WebReadResult) -> str:
     return "\n".join(lines)
 
 
+def _preferred_image(result: WebReadResult) -> str:
+    """Pick the most likely post image, not a profile icon."""
+    for url in result.image_urls:
+        lowered = url.lower()
+        if any(marker in lowered for marker in ("scontent", "cdninstagram", "pbs.twimg", "external-")):
+            return url
+    return result.image_urls[0] if result.image_urls else ""
+
+
+def _vision_block(image: DownloadedImage) -> dict:
+    mime = "image/png" if image.data.startswith(b"\x89PNG") else "image/jpeg"
+    return {
+        "type": "image",
+        "data": base64.b64encode(image.data).decode("ascii"),
+        "mimeType": mime,
+    }
+
+
 async def read_web(url: str, *, http_client: httpx.AsyncClient | None = None) -> WebReadResult:
     """Read one URL using site-specific embeds, then Jina, then direct HTTP."""
     url = url.strip()
@@ -373,7 +391,17 @@ async def _web_read(args: dict) -> dict:
     except Exception as exc:
         logger.exception("web_read failed for %s", url[:120])
         return _error(f"web_read failed: {exc}")
-    return _ok(_format_result(result))
+
+    content: list[dict] = [{"type": "text", "text": _format_result(result)}]
+    image_url = _preferred_image(result)
+    if image_url:
+        try:
+            image = await _download_image(image_url, max_bytes=MAX_VISION_IMAGE_BYTES)
+        except Exception:
+            logger.info("web_read could not attach image %s", image_url[:120], exc_info=True)
+        else:
+            content.append(_vision_block(image))
+    return {"content": content}
 
 
 async def _web_read_image(args: dict) -> dict:
@@ -391,15 +419,10 @@ async def _web_read_image(args: dict) -> dict:
         logger.exception("web_read_image failed for %s", url[:120])
         return _error(f"web_read_image failed: {exc}")
 
-    mime = "image/png" if image.data.startswith(b"\x89PNG") else "image/jpeg"
     return {
         "content": [
             {"type": "text", "text": f"Image from {url} ({len(image.data)} bytes)."},
-            {
-                "type": "image",
-                "data": base64.b64encode(image.data).decode("ascii"),
-                "mimeType": mime,
-            },
+            _vision_block(image),
         ]
     }
 
