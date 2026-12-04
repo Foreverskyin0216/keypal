@@ -276,6 +276,8 @@ def _format_result(result: WebReadResult) -> str:
     if result.image_urls:
         lines.append("images:")
         lines.extend(f"- {url}" for url in result.image_urls)
+    else:
+        lines.append("images: none")
     lines.extend(["content:", result.content or "(no text)"])
     return "\n".join(lines)
 
@@ -392,8 +394,10 @@ async def _web_read(args: dict) -> dict:
         logger.exception("web_read failed for %s", url[:120])
         return _error(f"web_read failed: {exc}")
 
-    content: list[dict] = [{"type": "text", "text": _format_result(result)}]
+    text = _format_result(result)
+    content: list[dict] = []
     image_url = _preferred_image(result)
+    attached = False
     if image_url:
         try:
             image = await _download_image(image_url, max_bytes=MAX_VISION_IMAGE_BYTES)
@@ -401,6 +405,12 @@ async def _web_read(args: dict) -> dict:
             logger.info("web_read could not attach image %s", image_url[:120], exc_info=True)
         else:
             content.append(_vision_block(image))
+            attached = True
+    if attached and len(result.image_urls) > 1:
+        text += "\n[First image attached for vision; use web_read_image for additional images.]"
+    elif image_url and not attached:
+        text += "\n[The image URL was found but could not be attached for vision.]"
+    content.insert(0, {"type": "text", "text": text})
     return {"content": content}
 
 

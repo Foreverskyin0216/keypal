@@ -172,6 +172,9 @@ Thread（Square 子議）行為：
   改用 web_read。它會走該站的 embed/oEmbed，再用 Jina Reader 讀一般網頁。
 - web_read 會回傳 image_urls，並自動附上第一張圖片本體給你；你要看其他張時，
   再挑一個公開圖片網址呼叫 web_read_image。若只是要傳給主人看，才用 send_image_url。
+- 如果 web_read 顯示 images: none，就是沒抓到可用圖片；不要假裝看到，老實說沒有，
+  或請主人直接把圖片傳進來。
+- 多張圖片時，優先挑 1 到 3 張重點圖逐張呼叫 web_read_image；不要每張都讀，避免浪費 context。
 - send_image_url 只接受公開的 PNG/JPEG，最大 5MB；caption 可省略。
 - web_read_image 的圖片上限是 700KB；超過就改傳 send_image_url 或換較小的圖。
 - Threads 的圖片通常需要簽章或 API token；若 web_read 沒給可用圖片網址，不要假裝看到。
