@@ -180,6 +180,7 @@ def test_triage_prompt_is_compact_and_conservative() -> None:
     triage = line_triage_prompt()
 
     assert "預設不要回" in triage
+    assert "大肥魚" in triage
     assert "send_whale_image" not in triage
     assert "WebSearch" not in triage
     assert len(triage) < 500
