@@ -606,17 +606,17 @@ class Client(TypedEventEmitter):
             except Exception as e:
                 self.emit("error", e)
                 if self._is_sync_session_expired(e):
-                    # LINE ends an idle /SYNC4 long poll with 410. Reconnect
-                    # from a fresh cursor; only refresh after repeated failures.
+                    # LINE ends an idle /SYNC4 long poll with 410. This is a
+                    # transport reconnect, not a cursor reset: keeping the
+                    # last revisions lets the next poll replay messages that
+                    # arrived while the long poll was down. Resetting to zero
+                    # forces a full sync that can omit those operations.
                     sync_expired_count += 1
                     if sync_expired_count <= 3:
                         logger.info(
                             "[Talk] Polling session ended; reconnecting (%d/3)",
                             sync_expired_count,
                         )
-                        revision = 0
-                        global_rev = 0
-                        individual_rev = 0
                         await asyncio.sleep(1)
                         continue
                     logger.warning(
