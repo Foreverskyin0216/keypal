@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 
-from keypal.channels.line.inbound_cache import format_recent_prefix
+from keypal.channels.line.inbound_cache import format_triage_recent_prefix
 from keypal.channels.line.profile import profile_prefix
 from keypal.config import settings
 from keypal.services.chat_profile import ChatProfile, policy_for_chat_type
@@ -95,10 +95,11 @@ async def should_reply(
         logger.info("[Gate] chat=%s reply=False reason=unquoted_image", chat_id)
         return False
 
-    recent = format_recent_prefix(
+    recent = format_triage_recent_prefix(
         history_chat_id,
         exclude_message_id=current_message_id,
-        limit=settings.triage_recent_messages,
+        full_limit=settings.triage_recent_full,
+        compact_limit=settings.triage_recent_compact,
     )
     decision = await _triage.decide(
         chat_id=profile.facts.chat_id or chat_id,

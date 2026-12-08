@@ -47,7 +47,8 @@ def _triage_settings(monkeypatch) -> None:
     monkeypatch.setattr(settings, "triage_disable_thinking", True)
     monkeypatch.setattr(settings, "triage_max_calls_per_minute", 12)
     monkeypatch.setattr(settings, "triage_cooldown_seconds", 0)
-    monkeypatch.setattr(settings, "triage_recent_messages", 20)
+    monkeypatch.setattr(settings, "triage_recent_full", 4)
+    monkeypatch.setattr(settings, "triage_recent_compact", 8)
 
 
 async def test_triage_true_response_builds_cache_friendly_payload() -> None:

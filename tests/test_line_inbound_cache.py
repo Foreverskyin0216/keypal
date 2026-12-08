@@ -162,6 +162,19 @@ def test_format_recent_prefix_truncates_long_text():
     assert long not in text
 
 
+def test_triage_prefix_keeps_last_four_full_and_shortens_older_eight():
+    for i in range(1, 13):
+        ic.record_inbound(CHAT_A, _record(f"M-{i}", text="x" * 150))
+
+    text = ic.format_triage_recent_prefix(CHAT_A, full_limit=4, compact_limit=8)
+    body = text.split("]\n", 1)[1].split("\n[End", 1)[0]
+    lines = body.splitlines()
+
+    assert len(lines) == 12
+    assert all(len(line.split("text=", 1)[1]) == 81 for line in lines[:8])
+    assert all(len(line.split("text=", 1)[1]) == 150 for line in lines[8:])
+
+
 def test_format_recent_prefix_respects_limit():
     for i in range(20):
         ic.record_inbound(CHAT_A, _record(f"M-{i}", text=f"msg{i}"))

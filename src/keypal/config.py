@@ -48,7 +48,8 @@ class Settings(BaseSettings):
     triage_disable_thinking: bool = True
     triage_max_calls_per_minute: int = 12
     triage_cooldown_seconds: int = 0
-    triage_recent_messages: int = 10
+    triage_recent_full: int = 4
+    triage_recent_compact: int = 8
     # Daily life rhythm. Generated once per local day, then injected as a
     # stable block. Uses the triage endpoint/key when rhythm-specific values
     # are empty; falls back to a local timeline if no key is configured.

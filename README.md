@@ -158,7 +158,8 @@ context; there is no fixed name/keyword list.
 | `TRIAGE_DISABLE_THINKING` | `true` | Sends `thinking: disabled` for DeepSeek. |
 | `TRIAGE_MAX_CALLS_PER_MINUTE` | `12` | Per-chat triage budget. |
 | `TRIAGE_COOLDOWN_SECONDS` | `0` | Quiet period after a positive decision; `0` judges every message. |
-| `TRIAGE_RECENT_MESSAGES` | `10` | Recent messages included in the triage prompt. |
+| `TRIAGE_RECENT_FULL` | `4` | Most recent messages included verbatim in the triage prompt. |
+| `TRIAGE_RECENT_COMPACT` | `8` | Older messages included as short snippets in the triage prompt. |
 
 Direct messages bypass the gate. If the gate is disabled or has no API key,
 non-direct group messages stay silent.

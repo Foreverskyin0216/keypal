@@ -116,7 +116,25 @@ def recent_for_chat(chat_id: str, limit: int = 20) -> list[InboundRecord]:
 
 
 _RECENT_TEXT_CAP = 200  # per-message snippet length in the prompt prefix
+_TRIAGE_COMPACT_TEXT_CAP = 80
 _DEFAULT_RECENT_LIMIT = 15
+
+
+def _render_record(record: InboundRecord, text_cap: int) -> str | None:
+    # Prefer display name when available so the agent can tell people apart;
+    # fall back to mid (which is opaque but unique).
+    sender = str(record.sender_display_name or "").strip() or record.sender_mid
+    if record.content_type == 0:
+        text = (record.text or "").strip().replace("\n", " ")
+        if not text:
+            return None
+        if len(text) > text_cap:
+            text = text[:text_cap] + "…"
+        return f"- id={record.message_id} from={sender} text={text}"
+    kind = {1: "image", 2: "video", 3: "audio", 7: "sticker", 14: "file"}.get(
+        record.content_type, f"type{record.content_type}"
+    )
+    return f"- id={record.message_id} from={sender} {kind}"
 
 
 def format_recent_prefix(
@@ -143,21 +161,9 @@ def format_recent_prefix(
     for r in rows:
         if exclude_message_id and r.message_id == exclude_message_id:
             continue
-        # Prefer display name when available so the agent can tell people apart;
-        # fall back to mid (which is opaque but unique).
-        sender = str(r.sender_display_name or "").strip() or r.sender_mid
-        if r.content_type == 0:
-            text = (r.text or "").strip().replace("\n", " ")
-            if not text:
-                continue
-            if len(text) > _RECENT_TEXT_CAP:
-                text = text[:_RECENT_TEXT_CAP] + "…"
-            lines.append(f"- id={r.message_id} from={sender} text={text}")
-        else:
-            kind = {1: "image", 2: "video", 3: "audio", 7: "sticker", 14: "file"}.get(
-                r.content_type, f"type{r.content_type}"
-            )
-            lines.append(f"- id={r.message_id} from={sender} {kind}")
+        rendered = _render_record(r, _RECENT_TEXT_CAP)
+        if rendered is not None:
+            lines.append(rendered)
     if not lines:
         return ""
     # Drop oldest if we accidentally collected limit+1 (because excluded msg
@@ -169,6 +175,41 @@ def format_recent_prefix(
         "calling react_to_message or open_thread.]\n"
         f"{body}\n"
         "[End recent messages]\n\n"
+    )
+
+
+def format_triage_recent_prefix(
+    chat_id: str,
+    *,
+    exclude_message_id: str = "",
+    full_limit: int = 4,
+    compact_limit: int = 8,
+) -> str:
+    """Render a two-tier recent block for the cheap reply gate.
+
+    The newest ``full_limit`` messages keep the normal snippet cap; older
+    messages are shortened to save triage tokens while preserving speakers
+    and message ids.
+    """
+    total = max(0, full_limit) + max(0, compact_limit)
+    if total <= 0:
+        return ""
+    rows = recent_for_chat(chat_id, limit=total + 1)
+    if exclude_message_id:
+        rows = [record for record in rows if record.message_id != exclude_message_id]
+    rows = rows[-total:]
+    older_count = max(0, len(rows) - max(0, full_limit))
+    lines: list[str] = []
+    for index, record in enumerate(rows):
+        cap = _TRIAGE_COMPACT_TEXT_CAP if index < older_count else _RECENT_TEXT_CAP
+        rendered = _render_record(record, cap)
+        if rendered is not None:
+            lines.append(rendered)
+    if not lines:
+        return ""
+    body = "\n".join(lines)
+    return (
+        f"[Recent messages in this chat — newest last; older entries are shortened.]\n{body}\n[End recent messages]\n\n"
     )
 
 
